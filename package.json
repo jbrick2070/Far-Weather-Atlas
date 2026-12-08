@@ -1,0 +1,12 @@
+{
+  "name": "fallow-signal",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node --test game.test.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

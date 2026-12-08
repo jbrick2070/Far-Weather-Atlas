@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101313">
+  <meta name="description" content="Pilot a salvage skiff through the Cinder Reach in an original solo dice expedition. Play on desktop or in seated VR.">
+  <title>Fallow Signal — Expedition Console</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%23121414'/%3E%3Cpath fill='%23ffa56b' d='m3 29 18-24 2 10-10 14zm14 0 8-11 7-1-9 12zm9 0 7-9 4 9z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="game.js" defer></script>
+  <script src="vr.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#screen">Skip to content</a>
+  <header class="mast">
+    <div class="mast-inner">
+      <a class="brand" href="#deck" data-act="deck" aria-label="Fallow Signal command deck">
+        <svg aria-hidden="true" viewBox="0 0 42 36"><path fill="currentColor" d="m1 30 19-26 2 11-11 15zm15 0 9-13 8-2-10 15zm11 0 8-11 5 11z"/></svg>
+        <span>FALLOW SIGNAL</span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button type="button" data-act="deck">Command deck</button>
+        <button type="button" data-act="log">Flight log</button>
+        <button type="button" data-act="guide">Field guide</button>
+      </nav>
+      <div class="mast-actions">
+        <button type="button" class="sound-button" id="sound-button" data-act="sound"></button>
+        <button type="button" class="vr-button" data-act="vr"><span data-icon="vr"></span><span>Enter VR</span></button>
+      </div>
+    </div>
+  </header>
+  <main id="screen" class="shell" tabindex="-1"><p>Loading the flight console. If it stays here, reload the game or extract the complete download and open index.html again.</p></main>
+  <dialog id="panel" aria-labelledby="panel-title"><div id="panel-content"></div></dialog>
+  <div id="notice" role="status" class="sr-only"></div>
+  <noscript>Enable JavaScript to play Fallow Signal.</noscript>
+</body>
+</html>

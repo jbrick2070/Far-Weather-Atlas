@@ -1,0 +1,551 @@
+/* Seated flight deck. The campaign adapter supplies the same choices used on screen. */
+(() => {
+  "use strict";
+
+  const width = 1536;
+  const height = 1024;
+  const desk = { width: 2.10, height: 1.40, y: -0.12, z: -1.65 };
+  const ink = { field: "#10171a", card: "#192226", line: "#455052", text: "#f4f1e6", soft: "#c7d1cc", amber: "#efac73" };
+  let active = false;
+
+  async function supported() {
+    try {
+      return !!navigator.xr && await navigator.xr.isSessionSupported("immersive-vr");
+    } catch {
+      return false;
+    }
+  }
+
+  // A paper-like console is rasterized only when its content or hover state changes.
+  function consolePanel(canvas) {
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const left = 48, right = 802, leftWidth = 690, rightWidth = 686;
+    const font = (size, face = "sans-serif", weight = 400) => { ctx.font = weight + " " + size + "px " + face; };
+    const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+    const text = (value, x, y, color) => { ctx.fillStyle = color; ctx.fillText(value, x, y); };
+    const mark = new Path2D("m1 30 19-26 2 11-11 15zm15 0 9-13 8-2-10 15zm11 0 8-11 5 11z");
+    let buttons = [], bodyPage = 0, actionsPage = 0;
+
+    function lines(value, maxWidth) {
+      const out = [];
+      for (const paragraph of String(value ?? "").split(/\n/)) {
+        let line = "";
+        for (const word of paragraph.trim().split(/\s+/)) {
+          const candidate = line ? line + " " + word : word;
+          if (line && ctx.measureText(candidate).width > maxWidth) {
+            out.push(line);
+            line = word;
+          } else line = candidate;
+        }
+        out.push(line);
+      }
+      return out;
+    }
+
+    function region(key, x, y, w, h, run) {
+      buttons.push({ key, x, y, w, h, run });
+    }
+
+    function draw(view, hovered, gazeOnly, activate, leave) {
+      buttons = [];
+      rect(0, 0, width, height, ink.field);
+      rect(0, 0, width, 6, ink.amber);
+      ctx.textBaseline = "top";
+      const highlighted = key => hovered.has(key);
+      function button(key, label, x, y, w, h, run) {
+        const hot = highlighted(key);
+        rect(x, y, w, h, hot ? ink.amber : ink.line);
+        rect(x + 2, y + 2, w - 4, h - 4, hot ? "#795133" : ink.card);
+        font(25, "monospace", 600);
+        text(label, x + (w - ctx.measureText(label).width) / 2, y + (h - 27) / 2, ink.text);
+        region(key, x, y, w, h, run);
+      }
+
+      ctx.save();
+      ctx.translate(left,32);
+      ctx.scale(1.25,1.25);
+      ctx.fillStyle = ink.amber;
+      ctx.fill(mark);
+      ctx.restore();
+      font(33, "sans-serif", 650);
+      text("Fallow Signal", 110, 35, ink.text);
+      button("exit", "Exit VR", 1312, 25, 176, 62, leave);
+      rect(left, 108, width - left * 2, 2, ink.line);
+      font(26, "monospace", 600);
+      text(String(view.eyebrow || "Flight deck"), left, 143, ink.amber);
+      text("Flight controls", right, 143, ink.amber);
+      font(60, "sans-serif", 650);
+      const headings = lines(view.title || "Flight deck", leftWidth);
+      headings.forEach((s, i) => text(s, left, 194 + i * 65, ink.text));
+      const bodyTop = 215 + headings.length * 65;
+
+      // Multi-line telemetry and variable-height cards share a stable bottom margin.
+      font(27, "monospace", 600);
+      const stats = (view.stats || []).filter(Boolean).join("    /    ");
+      const statLines = stats ? lines(stats, width - 2 * left) : [];
+      const footerTop = 942 - statLines.length * 40;
+      const navigationTop = footerTop - 73;
+      rect(left, footerTop, width - 2 * left, 2, ink.line);
+      statLines.forEach((s, i) => text(s, left, footerTop + 20 + 40 * i, ink.text));
+      font(25, "sans-serif");
+      text(gazeOnly ? "Hold your gaze on a control to select it." : "Aim at a control and select it.", left, 967, ink.soft);
+      rect(762, 146, 2, footerTop - 166, ink.line);
+
+      font(33);
+      const copy = lines(view.body || "", leftWidth);
+      const maxLines = Math.max(1, Math.floor((navigationTop - bodyTop - 10) / 42));
+      const pages = Math.max(1, Math.ceil(copy.length / maxLines));
+      bodyPage = Math.min(bodyPage, pages - 1);
+      copy.slice(bodyPage * maxLines, (bodyPage + 1) * maxLines)
+        .forEach((s, i) => text(s, left, bodyTop + i * 42, ink.soft));
+
+      function pageButtons(prefix, x, w, page, count, jump) {
+        if (count <= 1) return;
+        if (page > 0) button(prefix + "back", "Previous", x, navigationTop, 178, 57, () => jump(page - 1));
+        font(24, "monospace");
+        const index = (page + 1) + " / " + count;
+        text(index, x + (w - ctx.measureText(index).width) / 2, navigationTop + 15, ink.soft);
+        if (page < count - 1) button(prefix + "next", "Next", x + w - 142, navigationTop, 142, 57, () => jump(page + 1));
+      }
+      pageButtons("body", left, leftWidth, bodyPage, pages, n => { bodyPage = n; });
+
+      const actionPages = [[]];
+      let used = 0;
+      for (const [i, action] of (view.actions || []).entries()) {
+        font(35, "sans-serif", 650);
+        const label = lines(action.label, rightWidth - 60);
+        font(26);
+        const detail = action.detail ? lines(action.detail, rightWidth - 60) : [];
+        const h = Math.max(79, 34 + 40 * label.length + (detail.length ? 8 + 32 * detail.length : 0));
+        if (used && used + h > navigationTop - 202) {
+          actionPages.push([]);
+          used = 0;
+        }
+        actionPages[actionPages.length - 1].push({ action, i, label, detail, h });
+        used += h + 13;
+      }
+      actionsPage = Math.min(actionsPage, actionPages.length - 1);
+      let y = 196;
+      for (const { action, i, label, detail, h } of actionPages[actionsPage]) {
+        const key = "a" + i;
+        const hot = highlighted(key) && !action.disabled;
+        rect(right, y, rightWidth, h, hot ? ink.amber : ink.line);
+        rect(right + 2, y + 2, rightWidth - 4, h - 4, hot ? "#523623" : ink.card);
+        if (hot) rect(right + 2, y + 2, 5, h - 4, ink.amber);
+        font(35, "sans-serif", 650);
+        label.forEach((s, n) => text(s, right + 25, y + 17 + 40 * n, action.disabled ? ink.soft : ink.text));
+        font(26);
+        detail.forEach((s, n) => text(s, right + 25, y + 25 + 40 * label.length + 32 * n, ink.soft));
+        if (!action.disabled) region(key, right, y, rightWidth, h, () => activate(action.id));
+        y += h + 13;
+      }
+      pageButtons("actions", right, rightWidth, actionsPage, actionPages.length, n => { actionsPage = n; });
+    }
+
+    return {
+      draw,
+      reset() { bodyPage = 0; actionsPage = 0; },
+      hit(x, y) { return buttons.find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h); }
+    };
+  }
+
+  function program(gl, vertex, fragment) {
+    const result = gl.createProgram();
+    const shaders = [];
+    try {
+      for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+        const shader = gl.createShader(type);
+        shaders.push(shader);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(result, shader);
+      }
+      // All meshes use position at zero and their payload at one.
+      gl.bindAttribLocation(result, 0, "position");
+      gl.bindAttribLocation(result, 1, "data");
+      gl.linkProgram(result);
+      if (!gl.getProgramParameter(result, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(result));
+      return result;
+    } catch (err) {
+      gl.deleteProgram(result);
+      throw err;
+    } finally {
+      for (const shader of shaders) gl.deleteShader(shader);
+    }
+  }
+
+  const transform = `
+    attribute vec3 position;
+    uniform mat4 projection, eye;
+    vec4 project(vec3 p) { return projection * eye * vec4(p, 1.0); }
+  `;
+  const skyVertex = transform + `
+    varying vec3 direction;
+    void main() { direction = position; gl_Position = project(position); }
+  `;
+  const skyFragment = `
+    precision highp float;
+    varying vec3 direction;
+    uniform vec3 tint;
+    float hash(vec3 p) {
+      p = fract(p * .1031);
+      p += dot(p, p.yzx + 33.33);
+      return fract((p.x + p.y) * p.z);
+    }
+    float noise(vec3 p) {
+      vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+      vec3 e=vec3(1,0,0);
+      return mix(mix(mix(hash(i),hash(i+e.xyy),f.x),mix(hash(i+e.yxy),hash(i+e.xxy),f.x),f.y),
+                 mix(mix(hash(i+e.yyx),hash(i+e.xyx),f.x),mix(hash(i+e.yxx),hash(i+e.xxx),f.x),f.y),f.z);
+    }
+    void main() {
+      vec3 d = normalize(direction);
+      float band = exp(-5.0*abs(d.y + d.x*.29 - .18));
+      vec3 color = vec3(.012,.024,.034) + band * (.12+noise(d*8.0)) * vec3(.045,.05,.064);
+      vec3 center = normalize(vec3(-.56,.51,-1.0)) * 5.6;
+      float along = dot(d,center);
+      float miss2 = dot(center,center)-along*along;
+      float radius = 1.62;
+      if (along > 0.0) {
+        float dist = sqrt(max(0.0,miss2)) - radius;
+        color += tint * .38 * exp(-max(dist,0.0)*29.0);
+        if (dist <= 0.0) {
+          vec3 n = normalize(d*(along-sqrt(max(0.0,radius*radius-miss2))) - center);
+          vec3 light = normalize(vec3(.82,.68,.05));
+          float diffuse = max(0.0,dot(n,light));
+          vec3 p = n * vec3(6.0,12.0,6.0);
+          float relief = .50*noise(p)+.30*noise(p*3.0)+.20*noise(p*9.0);
+          float ridge = smoothstep(.36,.72,relief);
+          color = vec3(.032,.039,.043) + vec3(.012)*relief + tint * diffuse * (.19+ridge*.83);
+          color += tint * pow(1.0-max(0.0,dot(n,-d)),3.0) * (.035+.56*diffuse);
+        }
+      }
+      gl_FragColor=vec4(color,1.0);
+    }
+  `;
+  const colorVertex = transform + `
+    attribute vec3 data;
+    varying vec3 color;
+    uniform float dotScale;
+    void main() { color = data; gl_Position = project(position); gl_PointSize = max(1.0, data.r*dotScale); }
+  `;
+  const colorFragment = `
+    precision mediump float;
+    varying vec3 color;
+    void main() { gl_FragColor = vec4(color,1.0); }
+  `;
+  const panelVertex = transform + `
+    attribute vec2 data;
+    varying vec2 uv;
+    void main() { uv = data; gl_Position = project(position); }
+  `;
+  const panelFragment = `
+    precision mediump float;
+    varying vec2 uv;
+    uniform sampler2D surface;
+    void main() { gl_FragColor = texture2D(surface,uv); }
+  `;
+
+  const add = (a,b) => a.map((n,i) => n + b[i]);
+  const sub = (a,b) => a.map((n,i) => n - b[i]);
+  const scale = (a,s) => a.map(n => n * s);
+  const normalize = a => scale(a, 1 / Math.hypot(...a));
+  const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const faces = [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[1,5,7,3],[0,2,6,4]];
+  const quad = [0,1,2,0,2,3];
+
+  function cockpitGeometry() {
+    const triangles = [];
+    function beam(a,b,w,h,color) {
+      const forward = normalize(sub(b,a));
+      const perp = normalize(cross(forward, Math.abs(forward[1]) > .95 ? [1,0,0] : [0,1,0]));
+      const up = cross(perp,forward);
+      const corners = [];
+      for (const end of [a,b]) for (const side of [-1,1]) for (const face of [-1,1])
+        corners.push(add(add(end,scale(perp,w*side/2)),scale(up,h*face/2)));
+      faces.forEach((indices,i) => {
+        const shade = scale(color,[.75,.72,.84,1.13,1.0,.65][i]);
+        for (const j of quad) triangles.push(...corners[indices[j]],...shade);
+      });
+    }
+    const metal = [.14,.18,.19], frame = [.20,.25,.25], copper = [.67,.37,.16];
+    for (const sign of [-1,1]) {
+      const post = [sign*1.72,-.92,-2.45];
+      const bend = [sign*1.48,1.35,-2.45];
+      const roof = [sign*.81,1.95,-1.70];
+      beam(post,bend,.09,.10,frame);
+      beam(bend,roof,.12,.10,metal);
+      beam(roof,[sign*.81,1.95,2],.10,.12,metal);
+      beam(bend,[sign*2.05,1.35,.9],.12,.11,metal);
+      beam(post,[sign*1.92,-.86,1.80],.24,.19,metal);
+      beam([sign*1.42,-.89,-2.20],[sign*.55,-.92,-.50],.27,.09,metal);
+      for (let i=0;i<8;i++) {
+        beam([sign*(1.37-i*.067),-.83,-2.0+i*.135],[sign*(1.29-i*.067),-.83,-2.03+i*.135],.016,.012,i%3===0?copper:frame);
+      }
+    }
+    beam([-1.72,-.92,-2.45],[1.72,-.92,-2.45],.18,.17,frame);
+    beam([-.81,1.95,-1.70],[.81,1.95,-1.70],.14,.12,metal);
+    beam([0,-1.48,-2.5],[0,-1.48,2.5],4.35,.14,[.045,.065,.075]);
+    for (const y of [-1,1]) {
+      const h = desk.y+y*(desk.height/2+.019);
+      beam([-(desk.width/2+.04),h,desk.z-.02],[desk.width/2+.04,h,desk.z-.02],.08,.043,frame);
+    }
+    for (const sign of [-1,1]) {
+      const x = sign*(desk.width/2+.02);
+      beam([x,desk.y-desk.height/2,desk.z-.02],[x,desk.y+desk.height/2,desk.z-.02],.08,.043,frame);
+      beam([sign*.57,-1.42,-1.91],[sign*.57,desk.y-.57,desk.z-.05],.11,.10,metal);
+    }
+    return triangles;
+  }
+
+  function renderer(gl, surface) {
+    const resources = [];
+    function effect(v,f) {
+      const p = program(gl,v,f);
+      resources.push(() => gl.deleteProgram(p));
+      return { p, projection: gl.getUniformLocation(p,"projection"), eye: gl.getUniformLocation(p,"eye") };
+    }
+    function buffer(values, dynamic=false) {
+      const b = gl.createBuffer();
+      resources.push(() => gl.deleteBuffer(b));
+      gl.bindBuffer(gl.ARRAY_BUFFER,b);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+      return { b, size: values.length };
+    }
+    const sky = effect(skyVertex,skyFragment), colors = effect(colorVertex,colorFragment), screen = effect(panelVertex,panelFragment);
+    const tint = gl.getUniformLocation(sky.p,"tint"), dotScale = gl.getUniformLocation(colors.p,"dotScale");
+    const tints = [[.89,.45,.24],[.35,.65,.69],[.69,.52,.77]];
+    const corners = [];
+    for (const x of [-35,35]) for (const y of [-35,35]) for (const z of [-35,35]) corners.push([x,y,z]);
+    const skyBox = buffer(faces.flatMap(face => quad.flatMap(i => corners[face[i]])));
+    const cabin = buffer(cockpitGeometry());
+    const stars = [];
+    let seed = 1937;
+    function random() { seed = (Math.imul(1664525,seed)+1013904223) >>> 0; return seed/4294967296; }
+    const planetDirection = normalize([-.56,.51,-1]);
+    for (let i=0;i<1550;i++) {
+      const y = 2*random()-1, a = random()*Math.PI*2, r = Math.sqrt(1-y*y);
+      const d = [r*Math.cos(a),y,r*Math.sin(a)];
+      if (d.reduce((v,n,i) => v+n*planetDirection[i],0) > .955) continue;
+      const intensity = .25+.65*random()**2, warm = random();
+      stars.push(...scale(d,24+random()*5),intensity,intensity*(.89+.11*warm),intensity*(1.05-.23*warm));
+    }
+    const glStars = buffer(stars);
+    const panelCorners = [[-1,1,0,0],[1,1,1,0],[1,-1,1,1],[-1,-1,0,1]];
+    const panel = buffer(quad.flatMap(i => {
+      const [x,y,u,v] = panelCorners[i];
+      return [x*desk.width/2,desk.y+y*desk.height/2,desk.z,u,v];
+    }));
+    const pointers = buffer([],true);
+    const texture = gl.createTexture();
+    resources.push(() => gl.deleteTexture(texture));
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+
+    function use(effect,view) {
+      gl.useProgram(effect.p);
+      gl.uniformMatrix4fv(effect.projection,false,view.projectionMatrix);
+      gl.uniformMatrix4fv(effect.eye,false,view.transform.inverse.matrix);
+    }
+    function mesh(buf, stride, mode) {
+      gl.bindBuffer(gl.ARRAY_BUFFER,buf.b);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0,3,gl.FLOAT,false,stride*4,0);
+      if (stride > 3) {
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1,stride-3,gl.FLOAT,false,stride*4,12);
+      } else gl.disableVertexAttribArray(1);
+      gl.drawArrays(mode,0,buf.size/stride);
+    }
+    return {
+      upload() {
+        gl.bindTexture(gl.TEXTURE_2D,texture);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,surface);
+      },
+      rays(lines) {
+        pointers.size = lines.length;
+        gl.bindBuffer(gl.ARRAY_BUFFER,pointers.b);
+        gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lines),gl.DYNAMIC_DRAW);
+      },
+      draw(view, viewport, scene) {
+        gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
+        gl.disable(gl.DEPTH_TEST);
+        use(sky,view);
+        gl.uniform3fv(tint,tints[scene] || tints[0]);
+        mesh(skyBox,3,gl.TRIANGLES);
+        use(colors,view);
+        gl.uniform1f(dotScale,Math.max(1.8,viewport.width/550));
+        mesh(glStars,6,gl.POINTS);
+        gl.enable(gl.DEPTH_TEST);
+        mesh(cabin,6,gl.TRIANGLES);
+        use(screen,view);
+        gl.bindTexture(gl.TEXTURE_2D,texture);
+        mesh(panel,5,gl.TRIANGLES);
+        use(colors,view);
+        mesh(pointers,6,gl.LINES);
+      },
+      release() { resources.forEach(f => f()); }
+    };
+  }
+
+  function aim(matrix, panel) {
+    const origin = [matrix[12],matrix[13],matrix[14]];
+    const dir = [-matrix[8],-matrix[9],-matrix[10]];
+    const distance = (desk.z-origin[2])/dir[2];
+    if (dir[2] >= -.001 || distance < 0) return { origin, end: add(origin,scale(dir,2.5)) };
+    const end = add(origin,scale(dir,Math.min(distance,8)));
+    const u = end[0]/desk.width+.5, v = .5-(end[1]-desk.y)/desk.height;
+    if (distance > 8 || u < 0 || u > 1 || v < 0 || v > 1) return { origin,end };
+    end[2] += .008;
+    return { origin,end,onPanel:true,button:panel.hit(u*width,v*height) };
+  }
+
+  function pointerLines(points, showBeam, dwell) {
+    const lines = [];
+    for (const p of points) {
+      const color = p.button ? [1.0,.72,.43] : [.49,.75,.74];
+      if (showBeam) lines.push(...p.origin,.12,.24,.26,...p.end,...color);
+      if (!p.onPanel) continue;
+      const segment = n => [p.end[0]+.014*Math.cos(n),p.end[1]+.014*Math.sin(n),p.end[2]];
+      for (let i = 0; i < 28; i++) {
+        const c = dwell && i/28 < dwell ? [1,1,.9] : color;
+        lines.push(...segment(i*Math.PI/14),...c,...segment((i+1)*Math.PI/14),...c);
+      }
+    }
+    return lines;
+  }
+
+  async function enter(adapter) {
+    if (active) throw Error("The flight deck is already open.");
+    if (!navigator.xr || !window.isSecureContext) throw Error("Open the game over HTTPS or localhost in a WebXR browser.");
+    active = true;
+    let session, gpu, canvas, disposed = false;
+    function cleanup() {
+      if (disposed) return;
+      disposed = true;
+      active = false;
+      gpu?.release();
+      // Do not retain an idle GPU context across cockpit visits.
+      canvas?.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext();
+      adapter.onExit?.();
+    }
+    try {
+      // requestSession must be reached directly from a user gesture.
+      session = await navigator.xr.requestSession("immersive-vr");
+      session.addEventListener("end",cleanup,{ once:true });
+      canvas = document.createElement("canvas");
+      const gl = canvas.getContext("webgl",{ xrCompatible:true, antialias:true, alpha:false, depth:true });
+      if (!gl) throw Error("The flight deck needs WebGL.");
+      canvas.addEventListener("webglcontextlost",() => { if (!disposed) session.end().catch(() => {}); });
+      await gl.makeXRCompatible();
+      const layer = new XRWebGLLayer(session,gl,{ alpha:false, depth:true });
+      session.updateRenderState({ baseLayer:layer, depthNear:.04, depthFar:90 });
+      const tracking = await session.requestReferenceSpace("local");
+      let space = null;
+      tracking.addEventListener("reset",() => { space = null; });
+      const surface = document.createElement("canvas");
+      surface.width = width; surface.height = height;
+      const panel = consolePanel(surface);
+      gpu = renderer(gl,surface);
+      let model, modelKey = "", screenKey = "", hoverKey = "", dirty = true, refreshAt = 0;
+      let wasGazeOnly = false, dwellKey = "", dwellStart = 0, lastGazeEnd = null, dwellLock = null;
+      const leave = () => { session.end().catch(() => {}); };
+      const activate = id => adapter.activate(id);
+      function sync() {
+        const next = adapter.view();
+        const key = JSON.stringify(next);
+        if (key !== modelKey) {
+          const nextScreen = JSON.stringify([next.scene,next.eyebrow,next.title]);
+          if (screenKey !== nextScreen) panel.reset();
+          if (dwellKey && lastGazeEnd && !dwellLock) dwellLock = { end:lastGazeEnd, key:dwellKey };
+          screenKey = nextScreen; modelKey = key; model = next; dirty = true;
+        }
+      }
+      function execute(button) {
+        if (!button || disposed) return;
+        // Two controllers can finish a selection before the next headset frame.
+        // Accept each command against the console layout the player actually saw.
+        sync();
+        if (dirty) return;
+        button.run(); sync(); dirty = true;
+      }
+      sync();
+      session.addEventListener("select",event => {
+        if (!space) return;
+        const pose = event.frame.getPose(event.inputSource.targetRaySpace,space);
+        if (pose) execute(aim(pose.transform.matrix,panel).button);
+      });
+      function frame(now,frameState) {
+        if (disposed) return;
+        session.requestAnimationFrame(frame);
+        if (!space) {
+          const initial = frameState.getViewerPose(tracking);
+          if (!initial) return;
+          const m = initial.transform.matrix, yaw = Math.atan2(m[8],m[10]);
+          // Anchor the cockpit at entry height and heading. Leaning and turning then work naturally.
+          space = tracking.getOffsetReferenceSpace(new XRRigidTransform(
+            {x:m[12],y:m[13],z:m[14]},
+            {x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)}
+          ));
+        }
+        const pose = frameState.getViewerPose(space);
+        if (!pose) return;
+        if (now >= refreshAt) { sync(); refreshAt = now+300; }
+        const gazeOnly = session.inputSources.length === 0;
+        const reflow = dirty;
+        if (reflow) {
+          // Rebuild hit regions before reading rays against the new controls.
+          panel.draw(model,new Set(),gazeOnly,activate,leave);
+          if (dwellLock) {
+            const [x,y] = dwellLock.end;
+            dwellLock.key = panel.hit((.5+x/desk.width)*width,(.5-(y-desk.y)/desk.height)*height)?.key || "";
+          }
+        }
+        const rays = [];
+        for (const source of session.inputSources) {
+          const ray = frameState.getPose(source.targetRaySpace,space);
+          if (ray) rays.push(aim(ray.transform.matrix,panel));
+        }
+        if (gazeOnly) rays.push(aim(pose.transform.matrix,panel));
+        const hovered = new Set(rays.flatMap(r => r.button ? [r.button.key] : []));
+        const keys = [...hovered].sort().join(",");
+        if (reflow || keys !== hoverKey || gazeOnly !== wasGazeOnly) {
+          hoverKey = keys; wasGazeOnly = gazeOnly; dirty = false;
+          if (!reflow || hovered.size) panel.draw(model,hovered,gazeOnly,activate,leave);
+          gpu.upload();
+        }
+        let dwell = 0;
+        lastGazeEnd = gazeOnly ? rays[0].end : null;
+        if (dwellLock && (!gazeOnly || (keys !== dwellLock.key && Math.hypot(...sub(lastGazeEnd,dwellLock.end)) > .025))) {
+          dwellLock = null;
+        }
+        if (!gazeOnly || dwellLock || reflow || keys !== dwellKey) {
+          dwellKey = gazeOnly && !dwellLock ? keys : ""; dwellStart = now;
+        } else if (keys) {
+          dwell = Math.min(1,(now-dwellStart)/1600);
+          if (dwell === 1) {
+            dwellLock = { end:lastGazeEnd, key:keys };
+            execute(rays[0].button);
+          }
+        }
+        if (disposed) return;
+        gpu.rays(pointerLines(rays,!gazeOnly,dwell));
+        gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
+        gl.clearColor(0,0,0,1);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene);
+      }
+      if (disposed) throw new DOMException("The headset session ended during setup.","AbortError");
+      session.requestAnimationFrame(frame);
+    } catch (err) {
+      if (session && !disposed) { try { await session.end(); } catch {} }
+      cleanup();
+      throw err;
+    }
+  }
+  window.FallowVR = Object.freeze({ supported, enter });
+})();
