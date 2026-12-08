@@ -392,6 +392,51 @@
     return triangles;
   }
 
+  function weatherStationGeometry() {
+    const triangles = [], beam = beamGeometry(triangles);
+    const anchor = [2.98,4.87,-9.5];
+    const rim = [.57,.43,.32], supports = [.31,.25,.21], inset = [.20,.17,.15];
+    const amber = [.88,.58,.27], fadedRed = [.57,.23,.17];
+    const point = (x,y,z = 0) => add(anchor,[x,y*.92+x*.11-z*.15,z+x*.23]);
+    const arc = (angle,radius,z) => point(Math.cos(angle)*radius,Math.sin(angle)*radius,z);
+    const segments = 12, step = Math.PI*2/segments;
+
+    function panel(a,b,c,d,color) {
+      for (const vertex of [a,b,c,a,c,d]) triangles.push(...vertex,...color);
+    }
+    function spar(a,b,w,h,color) {
+      beam(point(...a),point(...b),w,h,color);
+    }
+
+    // The recessed dock throat leaves the open part of the iris visible.
+    for (let i=0;i<segments;i++) {
+      const a = step*i, b = step*(i+1), brightness = .82+.25*Math.cos(a-.8);
+      const outerA = arc(a,.73,.19), outerB = arc(b,.73,.19);
+      const innerA = arc(a,.51,.19), innerB = arc(b,.51,.19);
+      const backA = arc(a,.69,-.30), backB = arc(b,.69,-.30);
+      const throatA = arc(a,.49,-.30), throatB = arc(b,.49,-.30);
+      panel(outerA,outerB,innerB,innerA,scale(rim,brightness));
+      panel(outerA,backA,backB,outerB,scale(supports,brightness));
+      panel(innerA,innerB,throatB,throatA,scale(inset,brightness));
+      panel(backA,throatA,throatB,backB,scale(supports,brightness*.66));
+      if (i%3 === 0) beam(arc(a,.60,.205),arc(a,.67,.205),.061,.048,i === 6 ? fadedRed : amber);
+      if (i === 1 || i === 7 || i === 9) {
+        const tip = i === 7 ? .29 : .38;
+        panel(arc(a,.55,.16),arc(b,.55,.16),arc(b+.22,tip,.21),arc(a+.22,tip,.21),scale(rim,brightness*.84));
+      }
+    }
+
+    // The broadcast mast and ballast pier sit behind the dock face.
+    spar([.32,.53,-.15],[.91,.98,-.23],.09,.082,rim);
+    spar([.69,.82,-.19],[1.30,.89,-.24],.04,.052,supports);
+    spar([.89,.962,-.23],[.94,1.002,-.23],.07,.07,amber);
+    spar([-.59,-.31,-.18],[-1.28,-.31,-.23],.26,.18,supports);
+    spar([-1.26,-.30,-.23],[-1.36,-.29,-.23],.09,.07,fadedRed);
+    spar([.60,-.31,-.18],[1.27,-.31,-.23],.20,.16,supports);
+    spar([1.26,-.30,-.23],[1.36,-.29,-.23],.09,.07,amber);
+    return triangles;
+  }
+
   function cockpitGeometry() {
     const triangles = [], beam = beamGeometry(triangles);
     const metal = [.14,.18,.19], frame = [.20,.25,.25], copper = [.67,.37,.16];
@@ -446,7 +491,7 @@
     for (const x of [-35,35]) for (const y of [-35,35]) for (const z of [-35,35]) corners.push([x,y,z]);
     const skyBox = buffer(faces.flatMap(face => quad.flatMap(i => corners[face[i]])));
     const cabin = buffer(cockpitGeometry());
-    const scenery = [buffer(wreckGeometry()),buffer(relayGeometry()),null];
+    const scenery = [buffer(wreckGeometry()),buffer(relayGeometry()),buffer(weatherStationGeometry())];
     const stars = [];
     let seed = 1937;
     function random() { seed = (Math.imul(1664525,seed)+1013904223) >>> 0; return seed/4294967296; }
@@ -510,8 +555,7 @@
         gl.uniform1f(dotScale,Math.max(1.8,viewport.width/550));
         mesh(glStars,6,gl.POINTS);
         gl.enable(gl.DEPTH_TEST);
-        const exterior = scenery[sectorIndex];
-        if (exterior) mesh(exterior,6,gl.TRIANGLES);
+        mesh(scenery[sectorIndex],6,gl.TRIANGLES);
         mesh(cabin,6,gl.TRIANGLES);
         use(screen,view);
         gl.bindTexture(gl.TEXTURE_2D,texture);
