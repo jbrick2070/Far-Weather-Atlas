@@ -7,9 +7,9 @@
   const dialogContent = document.querySelector("#panel-content");
   const notice = document.querySelector("#notice");
   // These keys keep progress and sound preferences from the original release.
-  const saveKey = "fallow-signal.campaign.v1";
+  const campaignKeys = { 1: "fallow-signal.campaign.v1", 2: "fallow-signal.campaign.v2" };
   const soundKey = "fallow-signal.sound.v1";
-  if (!game) {
+  if (typeof game?.roll !== "function") {
     screen.textContent = "The campaign could not load. Reload the game or extract the complete download and open index.html again.";
     return;
   }
@@ -58,14 +58,12 @@
   let state = null;
   let saveStatus = "";
   let sound = false;
-  try {
-    const stored = localStorage.getItem(saveKey);
-    if (stored) {
-      try { state = game.restore(JSON.parse(stored)); } catch { state = null; }
-      if (!state) saveStatus = "Previous save could not be loaded.";
-    }
-    sound = localStorage.getItem(soundKey) === "on";
-  } catch { saveStatus = "Saving is unavailable in this browser."; }
+  let observedKey = null;
+  let observedBytes = null;
+  let damagedKey = null;
+  const unavailable = "Saving is unavailable in this browser.";
+  refreshCampaign();
+  try { sound = localStorage.getItem(soundKey) === "on"; } catch { saveStatus = unavailable; }
   let place = "deck";
   let panel = null;
   let spendFocus = false;
@@ -75,10 +73,55 @@
   let vrOpen = false;
   let announcementTimer;
 
-  function persist(newState) {
+  // Read both slots in priority order, even when a notification names the legacy slot.
+  function refreshCampaign() {
+    let key = campaignKeys[2];
+    let raw;
+    try {
+      raw = localStorage.getItem(key);
+      if (raw === null) {
+        key = campaignKeys[1];
+        raw = localStorage.getItem(key);
+      }
+    } catch {
+      saveStatus = unavailable;
+      return false;
+    }
+    if (raw === null) key = null;
+    if (key === observedKey && raw === observedBytes) return false;
+    observedKey = key;
+    observedBytes = raw;
+    let latest = null;
+    if (raw !== null) {
+      try {
+        const saved = JSON.parse(raw);
+        if (saved && campaignKeys[saved.version] === key) latest = game.restore(saved);
+      } catch { /* Keep unreadable bytes until a new launch. */ }
+      if (!latest) {
+        damagedKey = key;
+        saveStatus = "This save could not be loaded. Start a new expedition to replace it.";
+        return true;
+      }
+    }
+    const changed = Boolean(saveStatus) || JSON.stringify(latest) !== JSON.stringify(state);
+    damagedKey = null;
+    saveStatus = "";
+    state = latest;
+    return changed;
+  }
+
+  function persist(newState, newExpedition = false) {
     state = newState;
-    try { localStorage.setItem(saveKey, JSON.stringify(state)); saveStatus = ""; }
-    catch { saveStatus = "Saving is unavailable in this browser."; }
+    const key = campaignKeys[state.version];
+    if (damagedKey && !newExpedition) return;
+    const bytes = JSON.stringify(state);
+    try {
+      localStorage.setItem(key, bytes);
+      observedKey = key;
+      observedBytes = bytes;
+      damagedKey = null;
+      saveStatus = "";
+    } catch { saveStatus = unavailable; }
   }
   function chirp(freq = 300) {
     if (!sound) return;
@@ -134,8 +177,8 @@
   function trace() {
     return `<div class="route-trace" aria-label="Flight path">${sectors.map((sector,i) => `<div class="${state.sector === i ? "current" : ""}">${icon(i < state.sector ? "check" : i === state.sector ? "ship" : "dot")}${number(i+1)} &nbsp; ${esc(sector.name)}${i === state.sector ? " · here" : ""}</div>`).join("")}</div>`;
   }
-  function scene(eyebrow,title,body,{sector = state.sector, progress = ""} = {}) {
-    return `<section class="scene"><div class="scene-art"><img src="${images[sector]}" alt=""></div>
+  function scene(eyebrow,title,body,{sector = state.sector, progress = "", compact = false} = {}) {
+    return `<section class="scene${compact ? " rescue-brief" : ""}"><div class="scene-art"><img src="${images[sector]}" alt=""></div>
       <div class="scene-copy"><p class="eyebrow"><span>${esc(eyebrow)}</span>${progress ? `<span class="sr-only">. </span><span class="scene-progress">${esc(progress)}</span>` : ""}</p>
       <h1>${esc(title)}</h1><p class="prose">${esc(body)}</p></div></section>`;
   }
@@ -143,14 +186,48 @@
     const sector = state.sector + 1;
     return { sector, body: `Ahead lies ${sectors[sector].name}. Train one skill to gain a permanent die. Crossing restores one focus, up to two.` };
   }
+  function approachView(choice) {
+    if (state.version === 2) return game.preview(state, choice.id);
+    return { pool: game.pool(state, choice.skill, spendFocus), target: choice.target,
+      baseTarget: choice.target, reason: "", stakes: choice.description };
+  }
+
+  function targetReason(check) {
+    if (!check.reason) return "";
+    return check.target === check.baseTarget ? `${check.reason} Target ${check.target}.` : `${check.reason} Target ${check.baseTarget} → ${check.target}.`;
+  }
+
   function actionPhase() {
     const item = game.encounter(state);
     const focusLabel = spendFocus ? "Focus on · +1 die" : "Use focus · +1 die";
-    const focusButton = `<button class="focus-btn" data-act="focus" aria-pressed="${spendFocus}" ${!state.focus ? "disabled" : ""}><span class="switch"></span>${state.focus ? focusLabel : "Focus depleted"}</button>`;
+    const focusButton = state.version === 1 ? `<button class="focus-btn" data-act="focus" aria-pressed="${spendFocus}" ${!state.focus ? "disabled" : ""}><span class="switch"></span>${state.focus ? focusLabel : "Focus depleted"}</button>` : "";
     const hint = state.log.length === 0 ? '<p class="first-roll-hint">Choose an action to roll its dice. Meet or beat the target to succeed.</p>' : "";
-    return `<div class="section-head"><h2>Choose an approach</h2>${focusButton}</div>${hint}<div class="action-list">${item.choices.map(c =>
-      `<button class="action-card" data-act="roll-${c.id}"><span class="action-icon">${icon(c.skill)}</span><span><strong>${esc(c.label)}</strong><small>${esc(c.description)}</small></span><span class="action-info">${game.pool(state,c.skill,spendFocus)} dice <em>${labelSkill(c.skill)} · Target ${c.target}</em></span></button>`
-    ).join("")}</div>`;
+    const status = state.version === 2 ? `<div class="mobile-stats"><span>Hull <b>${state.hull}/${state.maxHull}</b></span><span>Supplies <b>${state.supplies}/${state.maxSupplies}</b></span><span>Focus <b>${state.focus}/${state.maxFocus}</b></span></div>` : "";
+    const cards = item.choices.map(choice => {
+      const check = approachView(choice);
+      const reason = targetReason(check);
+      return `<button class="action-card" data-act="roll-${choice.id}"><span class="action-icon">${icon(choice.skill)}</span><span><strong>${esc(choice.label)}</strong><small>${esc(check.stakes)}</small>${reason ? `<small class="cause">${esc(reason)}</small>` : ""}</span><span class="action-info">${check.pool} dice <em>${labelSkill(choice.skill)} · Target ${check.target}</em></span></button>`;
+    });
+    return `<div class="section-head"><h2>Choose an approach</h2>${focusButton}</div>${hint}${status}<div class="action-list">${cards.join("")}</div>`;
+  }
+
+  function pendingCheck() {
+    const pending = state.pending;
+    const choice = game.encounter(state).choices.find(c => c.id === pending.choiceId);
+    const check = game.preview(state, choice.id);
+    const total = [...pending.dice, ...pending.surges].reduce((sum, face) => sum + face, 0);
+    return { ...pending, ...check, total, label: choice.label, shortfall: check.target - total };
+  }
+
+  function rescueSummary(check) {
+    return `${check.label}. Rolled ${check.total} against ${check.target}. ${check.shortfall} short. ${state.focus} Focus left.`;
+  }
+
+  function rescuePhase() {
+    const check = pendingCheck();
+    return `<div class="page-panel result-panel"><p class="eyebrow">${esc(check.label)}</p><h2 class="section-title" id="rescue-heading" tabindex="-1">${check.shortfall} short of the target</h2>
+      ${rolls(check)}<p class="prose">${esc(check.stakes)}</p><p class="prose">You have ${state.focus} Focus left. Spend one to add a die, or keep it and take the miss.</p>
+      <div class="ending-actions">${button("rescue-spend","Spend 1 Focus","primary","focus")}${button("rescue-accept","Accept miss","secondary")}</div></div>`;
   }
   function resourceChanges(last) {
     return [[last.hullDelta,"hull"],[last.suppliesDelta,"supplies"],[-last.focusSpent,"focus"]].filter(([value]) => value);
@@ -162,8 +239,14 @@
     return resourceChanges(last).map(([value,key]) => `<span class="${value > 0 ? "gain" : "loss"}">${value > 0 ? "+" : ""}${value} ${key}</span>`).join(" &nbsp;·&nbsp; ") || "Resources steady";
   }
   function rolls(last) {
-    const dice = [...last.dice,...last.surges].map((value,i) => `<span class="die ${i === 0 || i >= last.dice.length ? "signal" : ""}" role="img" aria-label="${i === 0 ? "Signal die" : i >= last.dice.length ? "Bonus die" : "Die"} ${value}">${value}</span>`).join("");
-    return `<div class="roll-line"><span class="dice">${dice}</span><span class="roll-total"><b>${last.total}</b> / target ${last.target}</span></div>`;
+    function die(value, label, cls = "") {
+      return `<span class="die ${cls}" role="img" aria-label="${label} ${value}">${value}</span>`;
+    }
+    const base = last.dice.map((value,i) => i ? die(value,"Die") : die(value,"Signal die","signal"));
+    const surges = last.surges.map(value => die(value,"Surge die","signal"));
+    const focus = (last.bonus || []).map(value => die(value,"Focus die","focus-die"));
+    const reason = targetReason(last);
+    return `<div class="roll-line"><span class="dice">${[...base,...surges].join("")}${focus.length ? `<span class="dice-source">Focus</span>${focus.join("")}` : ""}</span><span class="roll-total"><b>${last.total}</b> / target ${last.target}</span></div>${reason ? `<p class="cause">${esc(reason)}</p>` : ""}`;
   }
   function continueLabel() {
     if (state.hull === 0 || (state.sector === 2 && state.node === 2)) return "View debrief";
@@ -190,7 +273,11 @@
     if (ended()) return ending();
     const crossing = state.phase === "upgrade";
     const item = game.encounter(state);
-    const action = crossing ? `<div class="section-head"><h2>Choose a skill</h2></div><div class="action-list">${game.specialties.map(s => option("train-"+s.id,s.name,`${state.skills[s.id]} dice → ${state.skills[s.id]+1} dice`,s.id)).join("")}</div>` : state.phase === "result" ? resultPhase() : actionPhase();
+    let action;
+    if (crossing) action = `<div class="section-head"><h2>Choose a skill</h2></div><div class="action-list">${game.specialties.map(s => option("train-"+s.id,s.name,`${state.skills[s.id]} dice → ${state.skills[s.id]+1} dice`,s.id)).join("")}</div>`;
+    else if (state.phase === "result") action = resultPhase();
+    else if (state.phase === "rescue") action = rescuePhase();
+    else action = actionPhase();
     const currentSector = sectors[state.sector];
     let brief;
     if (crossing) {
@@ -198,13 +285,18 @@
       brief = scene("Sector crossing","Train for the next sector",body,{sector});
     } else {
       const progress = `Encounter ${state.node+1} of ${currentSector.encounters.length}`;
-      brief = scene(`Sector ${number(state.sector+1)} · ${currentSector.name}`,item.name,item.description,{progress});
+      brief = scene(`Sector ${number(state.sector+1)} · ${currentSector.name}`,item.name,item.description,{progress,compact:state.phase === "rescue"});
     }
-    return brief + `<div class="scene-layout"><section>${action}</section><div class="side-stack">${telemetry()}${trace()}</div></div>`;
+    return brief + `<div class="scene-layout${state.version === 2 && state.phase === "encounter" ? " with-mobile-stats" : ""}"><section>${action}</section><div class="side-stack">${telemetry()}${trace()}</div></div>`;
   }
   function guidePage() {
+    const rules = state?.version === 1 ? guide : guide.map(entry => entry[0] === "focus" ? [
+      "focus", "Use Focus after a miss",
+      "See how far short you rolled. Spend one Focus to add a die, or accept the miss and save it for later. A six adds another face, up to two extra rolls. You start with two charges and regain one at each crossing."
+    ] : entry);
+    const ferry = state?.version === 1 ? "" : '<article class="page-panel">' + icon("route") + '<h2>Bring a little help forward</h2><p class="prose">At the ferry, each approach can earn help for a different way to send the final warning. The approach cards show what you can bring along. Watch for it at the station.</p></article>';
     return `<div class="page-head"><p class="eyebrow">Crew reference</p><h1>Field guide</h1><p class="prose">Everything you need for a run through the Cinder Reach.</p></div>
-      <div class="guide-grid">${guide.map(([symbol,title,body]) => `<article class="page-panel">${icon(symbol)}<h2>${title}</h2><p class="prose">${body}</p></article>`).join("")}</div>
+      <div class="guide-grid">${rules.map(([symbol,title,body]) => `<article class="page-panel">${icon(symbol)}<h2>${title}</h2><p class="prose">${body}</p></article>`).join("")}${ferry}</div>
       <div class="ending-actions">${button("deck","Return to command deck","secondary","arrow")}</div>`;
   }
   function logPage() {
@@ -226,7 +318,9 @@
     document.querySelectorAll(".main-nav button").forEach(b => {
       if (b.dataset.act === place) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
     });
-    const title = place === "deck" && state?.phase === "result" ? (state.last.success ? "Check passed" : "Check failed") : screen.querySelector("h1")?.innerText.replace(/\s+/g," ").trim();
+    let title = screen.querySelector("h1")?.innerText.replace(/\s+/g," ").trim();
+    if (place === "deck" && state?.phase === "result") title = state.last.success ? "Check passed" : "Check failed";
+    if (place === "deck" && state?.phase === "rescue") title = "Spend Focus or accept the miss";
     document.title = (title || "Command deck") + " — Far Weather Atlas";
     soundControl();
   }
@@ -260,6 +354,8 @@
     if (state.phase === "result") {
       const l = state.last;
       announce(`${l.label}. Check ${l.success ? "passed" : "failed"}. Rolled ${l.total}, target ${l.target}. ${changeText(l)}.`);
+    } else if (state.phase === "rescue") {
+      announce(rescueSummary(pendingCheck()) + " Spend one Focus or accept the miss.");
     } else {
       announce(screen.querySelector("h1").textContent);
     }
@@ -272,12 +368,13 @@
   function cockpitView() {
     const s = state || standby;
     const stats = [`Hull ${s.hull}/${s.maxHull}`,`Supplies ${s.supplies}/${s.maxSupplies}`,`Focus ${s.focus}/${s.maxFocus}`];
+    if (saveStatus) stats.push(damagedKey ? "Unsaved · unreadable save" : "Saving unavailable");
     const view = {eyebrow:"Expedition brief", title:"The Cinder Reach",body:"Trace a silent weather station's final transmission across three sectors. Choose an approach and roll its dice to meet the target.",stats,actions:[],scene:state ? state.sector : 0};
     const act = (id,label,detail="") => ({id,label,detail});
     if (panel === "crew") {
       return {...view,eyebrow:"Prepare for launch",title:"Choose your specialty",body:"Your specialty starts with three dice. Your other skills start with two.",actions:[...game.specialties.map(r=>act("crew-"+r.id,r.name,r.description)),act("close","Back")]};
     }
-    if (!state) return {...view,actions:[act("launch","Launch expedition")]};
+    if (!state) return {...view,body:damagedKey ? `${view.body} ${saveStatus}` : view.body,actions:[act("launch","Launch expedition")]};
     if (ended()) return {...view,eyebrow:"Expedition debrief",title:state.phase === "won" ? "Warning delivered" : "Mission lost",body:state.hull === 0 ? "Your skiff lost its last hull plate." : state.last.text,actions:[act("launch","Fly again")]};
     if (state.phase === "upgrade") {
       const {sector,body} = crossingBrief();
@@ -286,13 +383,26 @@
     const e = game.encounter(state);
     const sector = sectors[state.sector];
     const heading = `Sector ${state.sector+1} · ${sector.name} · Encounter ${state.node+1}/${sector.encounters.length}`;
+    if (state.phase === "rescue") {
+      const check = pendingCheck();
+      return {...view, rescue:true, eyebrow:heading, title:"Spend Focus?", body:`${rescueSummary(check)} ${check.stakes}`,
+        actions:[act("rescue-spend","Spend 1 Focus","Add a die to this roll."),act("rescue-accept","Accept miss","Keep your Focus.") ]};
+    }
     if (state.phase === "result") {
       const l = state.last;
-      return {...view,eyebrow:heading,title:l.success ? "Check passed" : "Check failed",body:`${l.label}. Rolled ${[...l.dice,...l.surges].join(" + ")} = ${l.total}, target ${l.target}. ${l.text} ${changeText(l)}.`,actions:[act("advance",continueLabel())]};
+      const faces = [...l.dice,...l.surges].join(" + ");
+      const extra = l.bonus?.length ? ` + Focus (${l.bonus.join(" + ")})` : "";
+      return {...view,eyebrow:heading,title:l.success ? "Check passed" : "Check failed",
+        body:`${l.label}. Rolled ${faces}${extra} = ${l.total}, target ${l.target}. ${targetReason(l)} ${l.text} ${changeText(l)}.`,actions:[act("advance",continueLabel())]};
     }
-    const actions = e.choices.map(c=>act("roll-"+c.id,c.label,`${labelSkill(c.skill)} · ${game.pool(state,c.skill,spendFocus)}d6 vs ${c.target}. ${c.description}`));
-    if (state.focus) actions.push(act("focus",spendFocus ? "Focus on · turn off" : "Use focus · add one die"));
-    return {...view,eyebrow:heading,title:e.name,body:e.description,actions};
+    const reasons = [];
+    const actions = e.choices.map(c => {
+      const check = approachView(c);
+      if (check.reason) reasons.push(`${c.label}. ${targetReason(check)}`);
+      return act("roll-"+c.id,c.label,`${labelSkill(c.skill)} · ${check.pool}d6 vs ${check.target}. ${check.stakes}`);
+    });
+    if (state.version === 1 && state.focus) actions.push(act("focus",spendFocus ? "Focus on · turn off" : "Use focus · add one die"));
+    return {...view,eyebrow:heading,title:e.name,body:[e.description,...reasons].join(" "),actions};
   }
   async function enterVR() {
     if (vrBusy || vrOpen) return;
@@ -323,40 +433,66 @@
     if (id === "launch" || id === "restart" || /^sector-[0-2]$/.test(id)) {
       showDialog(id === "launch" ? "crew" : id); return;
     }
-    if (id === "focus" && state?.phase === "encounter" && state.focus) {
+    if (refreshCampaign()) {
+      if (!state) place = "deck";
+      spendFocus = false; closeDialog(); render(); goTop();
+      announce(saveStatus || "Expedition updated in another tab.");
+      return;
+    }
+    if (id === "focus" && state?.version === 1 && state.phase === "encounter" && state.focus) {
       spendFocus = !spendFocus; render(); screen.querySelector("[data-act=focus]")?.focus({preventScroll:true});
       announce(spendFocus ? "Focus on. One extra die for this encounter." : "Focus off."); return;
     }
     if (id.startsWith("crew-") && panel === "crew") {
-      persist(game.create(id.slice(5))); closeDialog(); place = "deck";
+      persist(game.create(id.slice(5), 2), true); closeDialog(); place = "deck";
     } else if (id.startsWith("roll-") && state?.phase === "encounter") {
-      persist(game.resolve(state,id.slice(5),spendFocus));
+      const choice = id.slice(5);
+      persist(state.version === 1 ? game.resolve(state,choice,spendFocus) : game.roll(state,choice));
+    } else if ((id === "rescue-spend" || id === "rescue-accept") && state?.phase === "rescue") {
+      persist(game.rescue(state,id === "rescue-spend"));
     } else if (id === "advance" && state?.phase === "result") {
       persist(game.advance(state));
     } else if (id.startsWith("train-") && state?.phase === "upgrade") {
       persist(game.upgrade(state,id.slice(6)));
     } else return;
-    spendFocus = false; render(); goTop();
+    spendFocus = false;
+    render();
+    if (state.phase === "rescue") {
+      const heading = screen.querySelector("#rescue-heading");
+      heading?.focus();
+      if (window.matchMedia("(max-width: 740px)").matches) heading?.closest(".result-panel").scrollIntoView({block:"start"});
+    } else goTop();
     announceTurn();
   }
 
+  let lastRollClick = null;
   document.addEventListener("click",event => {
     const control = event.target.closest("[data-act]");
     if (!control || control.disabled) return;
-    event.preventDefault(); dispatch(control.dataset.act);
+    event.preventDefault();
+    const action = control.dataset.act;
+    // A fast second click can land on a new button after the roll replaces the deck.
+    if (action.startsWith("rescue-") && event.detail > 0 && lastRollClick &&
+        event.timeStamp - lastRollClick.time < 500 &&
+        Math.hypot(event.clientX - lastRollClick.x, event.clientY - lastRollClick.y) < 8) return;
+    lastRollClick = action.startsWith("roll-") && event.detail > 0
+      ? {time:event.timeStamp, x:event.clientX, y:event.clientY} : null;
+    dispatch(action);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.repeat && (event.key === "Enter" || event.key === " ") && state?.phase === "rescue") event.preventDefault();
   });
   dialog.addEventListener("close",() => { if (!dialog.open) panel = null; });
   dialog.addEventListener("click",event => { if (event.target === dialog) closeDialog(); });
   window.addEventListener("storage",event => {
-    if (event.key !== saveKey && event.key !== null) return;
-    try {
-      const stored = localStorage.getItem(saveKey);
-      const latest = stored ? game.restore(JSON.parse(stored)) : null;
-      if (stored && !latest) return;
-      state = latest; spendFocus = false; saveStatus = "";
+    if (event.storageArea !== localStorage ||
+        (event.key !== null && !Object.values(campaignKeys).includes(event.key))) return;
+    if (refreshCampaign()) {
+      if (!state) place = "deck";
+      spendFocus = false;
       closeDialog(); render();
-      announce("Expedition updated in another tab.");
-    } catch { /* Keep the playable in-memory run if browser storage fails. */ }
+      announce(saveStatus || "Expedition updated in another tab.");
+    }
   });
   document.querySelectorAll("[data-icon]").forEach(el=>{el.innerHTML = icon(el.dataset.icon);});
   async function describeVR() {

@@ -148,7 +148,10 @@ dialog::backdrop { background: #080b0bd9; }
 .action-card strong { display: block; font-size: 17px; font-weight: 600; }
 .action-card small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 3px; }
 .action-info { text-align: right; color: var(--orange); font: 12px/1.5 var(--mono); min-width: 72px; }
-.action-info em { display: block; color: var(--muted); font: 11px/1.5 var(--sans); }
+.action-info em { display: block; color: var(--muted); font: 12px/1.5 var(--sans); }
+.action-card small.cause, .cause { color: var(--mint); font-size: 13px; }
+.mobile-stats { display: none; }
+.scene-layout .primary, .scene-layout .secondary, .action-card, .select-row { min-height: 44px; }
 .focus-btn { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); padding: 4px 0; }
 .focus-btn .switch { width: 24px; height: 14px; border-radius: 8px; border: 1px solid #7d857e; display: inline-flex; align-items: center; padding: 2px; }
 .switch::before { content: ""; height: 8px; width: 8px; background: var(--dim); border-radius: 50%; }
@@ -165,6 +168,9 @@ dialog::backdrop { background: #080b0bd9; }
 .dice { display: inline-flex; flex-wrap: wrap; gap: 5px; }
 .die { display: inline-grid; place-items: center; font: 600 18px var(--mono); width: 34px; height: 34px; border: 1px solid #646c62; background: #272d2a; border-radius: 4px; }
 .die.signal { border-color: #c48657; color: var(--orange); }
+.die.focus-die { border-color: var(--mint); color: var(--mint); }
+.dice-source { color: var(--mint); font: 12px var(--mono); align-self: center; margin-left: 3px; }
+#rescue-heading:focus { outline-offset: 3px; }
 .roll-total { font: 14px var(--mono); }
 .gain { color: var(--mint); }
 .loss { color: #eea48e; }
@@ -197,7 +203,12 @@ dialog::backdrop { background: #080b0bd9; }
   .guide-grid { grid-template-columns: 1fr; } .scene-layout { gap: 22px; }
   .card-image { height: 90px; }
   .section-head { margin-bottom: 10px; } .hero-actions { gap: 7px; }
-  .focus-btn { min-height: 36px; }
+  .rescue-brief { display: block; min-height: 0; }
+  .rescue-brief .scene-art, .rescue-brief .prose { display: none; }
+  .focus-btn { min-height: 44px; }
+  .mobile-stats { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; color: var(--muted); font: 12px/1.5 var(--mono); }
+  .mobile-stats b { color: var(--text); font-weight: 600; }
+  .with-mobile-stats .side-stack > aside { display: none; }
 }
 @media (max-width: 600px) {
   .scene { grid-template-columns: minmax(0,1fr); min-height: 0; }

@@ -20,9 +20,12 @@ Open [the local game](http://127.0.0.1:4173/). You can choose another port with 
 
 - Each approach names the tested skill, its target, and the risk. Select an approach to roll immediately. Your specialty begins with three dice and the other two skills begin with two.
 - Add the six-sided dice and meet or beat the target. A six on the first die earns a bonus roll. Another six on that bonus roll earns one more.
-- Turn on **Use focus** before choosing an approach to add one die. At each sector crossing, train one skill and regain one focus charge, up to two.
+- On a miss, the console shows how far short you rolled. Choose **Spend 1 Focus** to add a die, or **Accept miss** to save the charge. Each six on the Focus die adds another roll, up to two extra rolls. You can spend once per check. Train one skill and regain one Focus at each sector crossing, up to two charges.
+- At the ferry, all three hands make it aboard. How you bring them across can earn you a station sketch, a hand at the receiver or a crew who knows your lamp signals. At the station, the affected approach shows how that help changes its target.
 - Hull keeps the skiff flying. When supplies cannot cover a loss, the shortfall damages the hull. Reach the station and pass the final check to warn the shelters.
-- The game saves after each roll, advance, and training choice. Reopen the same address in the same browser to resume. The flight log records the current expedition. Choosing a specialty for another run replaces that record.
+- The game saves after each roll, Focus decision, advance and training choice. If you leave with a miss pending, the same dice will be waiting when you return. Reopen the same address in the same browser to resume. The flight log records the current expedition. Choosing a specialty for another run starts a new record.
+
+An expedition begun in the original release resumes with its original targets and **Use focus** toggle. The field guide follows the rules for the active expedition.
 
 ## Seated VR
 
@@ -36,4 +39,4 @@ Stay seated. Aim a controller ray at the cockpit panel and press select. With no
 npm test
 ```
 
-The tests cover skill pools, bonus dice, focus, resource loss, training, save restoration, both loss paths, and recovery when a headset session closes during startup.
+The tests cover original saves, ferry outcomes, pending and settled Focus decisions, dice, resource loss, training, campaign endings and recovery when a headset session closes during startup.

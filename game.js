@@ -182,20 +182,42 @@
     }
   ];
 
-  function create(specialty) {
+  // A successful ferry transfer helps a different specialty at the final relay.
+  const ferryApproaches = {
+    pilot: {
+      stakes: "Take the iris and mast sketch (+1 supply). A hard dock cracks the collar (−2 hull).",
+      callback: "The sketch marks the docking gap and the hinge under the broadcast mast.",
+      finalSkill: "rigger", finalReason: "The ferry's sketch locates the mast hinge."
+    },
+    rigger: {
+      stakes: "Free a hand for the iris and receiver (+1 hull). A lost bridge costs 2 supplies.",
+      callback: "Back inside, the mechanic offers to watch the station door and take the receiver at the relay.",
+      finalSkill: "listener", finalReason: "The ferry mechanic takes the receiver."
+    },
+    listener: {
+      stakes: "Teach lamp signals for docking and the final flyover. A delay costs 1 supply.",
+      callback: "They practice a lamp signal for an open door, then one for a storm warning.",
+      finalSkill: "pilot", finalReason: "The ferry crew repeats your lamp signals."
+    }
+  };
+
+  function create(specialty, version = 1) {
     if (!skillIds.includes(specialty)) throw new RangeError("Choose a crew specialty.");
+    if (version !== 1 && version !== 2) throw new RangeError("Unknown expedition rules.");
     const skills = { pilot: 2, rigger: 2, listener: 2 };
     skills[specialty]++;
-    return {
-      version: 1, specialty, sector: 0, node: 0, phase: "encounter",
+    const state = {
+      version, specialty, sector: 0, node: 0, phase: "encounter",
       hull: 6, maxHull: 6, supplies: 3, maxSupplies: 6, focus: 2, maxFocus: 2,
       skills, log: [], upgrades: [], last: null
     };
+    if (version === 2) state.pending = null;
+    return state;
   }
 
   function pool(state, skill, focus = false) {
     if (!skillIds.includes(skill)) throw new RangeError("Unknown skill.");
-    return state.skills[skill] + (focus && state.focus > 0 ? 1 : 0);
+    return state.skills[skill] + (state.version === 1 && focus && state.focus > 0 ? 1 : 0);
   }
 
   function face(rng) {
@@ -208,36 +230,151 @@
     return Math.max(0, Math.min(value, max));
   }
 
-  function resolve(state, choiceId, focus = false, rng = Math.random) {
-    if (state.phase !== "encounter") throw new Error("Finish the current step before rolling.");
-    if (focus && state.focus < 1) throw new Error("No focus remains.");
-    const scene = encounter(state);
-    const choice = scene.choices.find(entry => entry.id === choiceId);
+  function choiceFor(state, choiceId) {
+    const choice = encounter(state).choices.find(entry => entry.id === choiceId);
     if (!choice) throw new RangeError("Choose an available approach.");
+    return choice;
+  }
 
-    const dice = Array.from({ length: pool(state, choice.skill, focus) }, () => face(rng));
+  function pastCheck(state, sceneId) {
+    return state.log.find(entry => encounter(entry).id === sceneId);
+  }
+
+  function preview(state, choiceId) {
+    if (state.version !== 2) throw new Error("This preview uses the new expedition rules.");
+    const scene = encounter(state);
+    const choice = choiceFor(state, choiceId);
+    const baseTarget = scene.id === "broadcast" ? 17 : choice.target;
+    const check = { pool: pool(state, choice.skill), baseTarget, target: baseTarget,
+      reason: "", stakes: choice.description };
+    if (scene.id === "lock") {
+      check.stakes = ferryApproaches[choiceId].stakes;
+      return check;
+    }
+    const ferry = pastCheck(state, "lock");
+    if (!ferry) return check;
+    const cracked = !ferry.success && ferry.choiceId === "pilot";
+    if (scene.id === "tender" && choiceId === "rigger" && cracked) {
+      check.stakes = "Repair the docking collar (+2 hull). A buckled plate costs 1 supply.";
+    }
+    if (scene.id === "iris" && choiceId === "pilot" && ferry.choiceId === "pilot") {
+      if (ferry.success) {
+        check.target -= 3;
+        check.reason = "The station sketch marks the gap.";
+      } else {
+        const workshop = pastCheck(state, "tender");
+        if (workshop?.choiceId === "rigger" && workshop.success) {
+          check.reason = "Collar repaired at the workshop.";
+        } else {
+          check.target += 2;
+          check.reason = "The cracked collar catches on the iris.";
+        }
+      }
+    }
+    if (scene.id === "iris" && choiceId === "listener" && ferry.success && ferry.choiceId !== "pilot") {
+      check.target -= 2;
+      check.reason = "The ferry hands time the opening.";
+    }
+    const help = ferryApproaches[ferry.choiceId];
+    if (scene.id === "broadcast" && ferry.success && choiceId === help.finalSkill) {
+      check.target -= 1;
+      check.reason = help.finalReason;
+    }
+    return check;
+  }
+
+  function surgesFor(signal, rng) {
     const surges = [];
-    let signal = dice[0];
     while (signal === 6 && surges.length < 2) {
       signal = face(rng);
       surges.push(signal);
     }
-    const total = [...dice, ...surges].reduce((sum, n) => sum + n, 0);
-    const success = total >= choice.target;
+    return surges;
+  }
+
+  function rollPool(choiceId, count, rng) {
+    const dice = Array.from({ length: count }, () => face(rng));
+    return { choiceId, dice, surges: surgesFor(dice[0], rng) };
+  }
+
+  function sum(faces) {
+    return faces.reduce((total, value) => total + value, 0);
+  }
+
+  function resultText(state, choice, success, outcome, reason) {
+    if (state.version === 1) return outcome.text;
+    const scene = encounter(state);
+    if (scene.id === "lock" && success) {
+      return outcome.text + " " + ferryApproaches[choice.id].callback;
+    }
+    if (scene.id === "tender" && choice.id === "rigger" && success) {
+      const ferry = pastCheck(state, "lock");
+      if (ferry && !ferry.success && ferry.choiceId === "pilot") {
+        return outcome.text + " The patch pulls the cracked docking collar back into line.";
+      }
+    }
+    if (scene.id === "iris" && choice.id === "listener" && success && !reason) {
+      return "You hear three clicks before the motor turns. On the next third click, you slip the skiff inside.";
+    }
+    return outcome.text;
+  }
+
+  function settle(state, choice, rolled, target, focusSpent, extra = {}) {
+    const {choiceId, dice, surges} = rolled;
+    const total = sum(dice) + sum(surges) + sum(extra.bonus || []);
+    const success = total >= target;
     const outcome = success ? choice.hit : choice.miss;
     const stock = state.supplies + outcome.supplies;
     const hull = clamp(state.hull + outcome.hull + Math.min(0, stock), state.maxHull);
     const supplies = clamp(stock, state.maxSupplies);
     const last = {
-      sector: state.sector, node: state.node, encounterName: scene.name,
-      choiceId, label: choice.label, skill: choice.skill, target: choice.target,
-      dice, surges, total, success, text: outcome.text, focusSpent: focus ? 1 : 0,
-      hullDelta: hull - state.hull, suppliesDelta: supplies - state.supplies
+      sector: state.sector, node: state.node, encounterName: encounter(state).name,
+      choiceId, label: choice.label, skill: choice.skill, target,
+      dice, surges, total, success, text: resultText(state, choice, success, outcome, extra.reason),
+      focusSpent, hullDelta: hull - state.hull, suppliesDelta: supplies - state.supplies,
+      ...extra
     };
-    return {
+    const next = {
       ...state, phase: "result", hull, supplies, focus: state.focus - last.focusSpent,
       log: [...state.log, last], last
     };
+    if (state.version === 2) next.pending = null;
+    return next;
+  }
+
+  function resolve(state, choiceId, focus = false, rng = Math.random) {
+    if (state.version !== 1 || state.phase !== "encounter") throw new Error("This expedition cannot roll a legacy check now.");
+    if (focus && state.focus < 1) throw new Error("No focus remains.");
+    const choice = choiceFor(state, choiceId);
+    const rolled = rollPool(choiceId, pool(state, choice.skill, focus), rng);
+    return settle(state, choice, rolled, choice.target, focus ? 1 : 0);
+  }
+
+  function settleCheck(state, rolled, check, decision, bonus) {
+    return settle(state, choiceFor(state, rolled.choiceId), rolled, check.target, decision === "spend" ? 1 : 0,
+      { baseTarget: check.baseTarget, reason: check.reason, decision, bonus });
+  }
+
+  function roll(state, choiceId, rng = Math.random) {
+    if (state.version !== 2 || state.phase !== "encounter") throw new Error("Choose an approach during an encounter.");
+    const check = preview(state, choiceId);
+    const rolled = rollPool(choiceId, check.pool, rng);
+    if (sum(rolled.dice) + sum(rolled.surges) < check.target && state.focus > 0) {
+      return { ...state, phase: "rescue", pending: rolled, last: null };
+    }
+    return settleCheck(state, rolled, check, "none", []);
+  }
+
+  function rescue(state, spend, rng = Math.random) {
+    if (state.version !== 2 || state.phase !== "rescue" || state.focus < 1) throw new Error("There is no check to rescue.");
+    if (typeof spend !== "boolean") throw new TypeError("Choose whether to spend Focus.");
+    const check = preview(state, state.pending.choiceId);
+    const bonus = [];
+    if (spend) {
+      const first = face(rng);
+      bonus.push(first, ...surgesFor(first, rng));
+    }
+    return settleCheck(state, state.pending, check, spend ? "spend" : "accept", bonus);
   }
 
   function advance(state) {
@@ -262,30 +399,58 @@
     };
   }
 
-  // Rebuild from the dice and decisions. A saved game cannot introduce prose,
-  // impossible rolls, forged resources, or a partially applied transition.
+  function replayFaces(faces, transition) {
+    if (!faces.every(n => Number.isInteger(n) && n >= 1 && n <= 6)) throw new Error("Invalid die face.");
+    let index = 0;
+    const next = transition(() => (faces[index++] - 0.5) / 6);
+    if (index !== faces.length) throw new Error("Unexpected dice after the roll.");
+    return next;
+  }
+
+  function replayBase(state, entry) {
+    const legacy = state.version === 1;
+    if (legacy && entry.focusSpent !== 0 && entry.focusSpent !== 1) throw new Error("Invalid Focus spend.");
+    const focused = legacy && entry.focusSpent === 1;
+    const choice = choiceFor(state, entry.choiceId);
+    if (!Array.isArray(entry.dice) || entry.dice.length !== pool(state, choice.skill, focused) ||
+        !Array.isArray(entry.surges) || entry.surges.length > 2) throw new Error("Invalid dice pool.");
+    return replayFaces([...entry.dice, ...entry.surges], rng => legacy
+      ? resolve(state, choice.id, focused, rng)
+      : roll(state, choice.id, rng));
+  }
+
+  function replayEntry(state, entry) {
+    const next = replayBase(state, entry);
+    if (state.version === 1) return next;
+    if (!Array.isArray(entry.bonus) || entry.bonus.length > 3) throw new Error("Invalid Focus dice.");
+    if (next.phase === "result") {
+      if (entry.decision !== "none" || entry.bonus.length) throw new Error("Unexpected rescue decision.");
+      return next;
+    }
+    if (entry.decision !== "accept" && entry.decision !== "spend") throw new Error("Missing rescue decision.");
+    return replayFaces(entry.bonus, rng => rescue(next, entry.decision === "spend", rng));
+  }
+
+  // Rebuild from raw dice and decisions. Resource changes, ferry effects and
+  // display text all come from the rules in force when the expedition began.
   function restore(saved) {
-    if (!saved || saved.version !== 1 || !skillIds.includes(saved.specialty)) return null;
+    if (!saved || ![1, 2].includes(saved.version) || !skillIds.includes(saved.specialty)) return null;
     if (!Array.isArray(saved.log) || saved.log.length > 9) return null;
     if (!Array.isArray(saved.upgrades) || saved.upgrades.length > 2) return null;
-    let state = create(saved.specialty);
+    if (saved.version === 2 && saved.phase !== "rescue" && saved.pending !== null) return null;
+    let state = create(saved.specialty, saved.version);
     try {
       for (const entry of saved.log) {
-        if (!entry || !Array.isArray(entry.dice) || !Array.isArray(entry.surges)) return null;
-        if (entry.focusSpent !== 0 && entry.focusSpent !== 1) return null;
-        const choice = encounter(state).choices.find(c => c.id === entry.choiceId);
-        if (!choice || entry.dice.length !== pool(state, choice.skill, entry.focusSpent)) return null;
-        if (entry.surges.length > 2) return null;
-        const faces = [...entry.dice, ...entry.surges];
-        if (!faces.every(n => Number.isInteger(n) && n >= 1 && n <= 6)) return null;
-        let index = 0;
-        state = resolve(state, entry.choiceId, Boolean(entry.focusSpent), () => (faces[index++] - 0.5) / 6);
-        if (index !== faces.length) return null;
+        state = replayEntry(state, entry);
         if (state.log.length === saved.log.length && saved.phase === "result") break;
         state = advance(state);
         if (state.phase === "upgrade" && state.upgrades.length < saved.upgrades.length) {
           state = upgrade(state, saved.upgrades[state.upgrades.length]);
         }
+      }
+      if (saved.version === 2 && saved.phase === "rescue") {
+        if (!saved.pending || "decision" in saved.pending || "bonus" in saved.pending) return null;
+        state = replayBase(state, saved.pending);
       }
     } catch {
       return null;
@@ -295,7 +460,7 @@
     return state;
   }
 
-  const game = { specialties, sectors, create, encounter, pool, resolve, advance, upgrade, restore };
+  const game = { specialties, sectors, create, encounter, pool, preview, resolve, roll, rescue, advance, upgrade, restore };
   if (typeof window !== "undefined") window.FallowGame = game;
   if (typeof module !== "undefined" && module.exports) module.exports = game;
 })();

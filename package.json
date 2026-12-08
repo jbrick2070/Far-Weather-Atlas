@@ -1,10 +1,10 @@
 {
   "name": "far-weather-atlas",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "start": "node server.cjs",
-    "test": "node --test game.test.cjs vr.test.cjs"
+    "test": "node --test game.test.cjs expedition.test.cjs vr.test.cjs"
   },
   "engines": {
     "node": ">=18"

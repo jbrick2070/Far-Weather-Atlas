@@ -1,0 +1,921 @@
+{
+  "revision": "86b4c1e91c5801507ff5b1504593445ae7f0f854",
+  "saves": {
+    "start": {
+      "version": 1,
+      "specialty": "rigger",
+      "sector": 0,
+      "node": 0,
+      "phase": "encounter",
+      "hull": 6,
+      "maxHull": 6,
+      "supplies": 3,
+      "maxSupplies": 6,
+      "focus": 2,
+      "maxFocus": 2,
+      "skills": {
+        "pilot": 2,
+        "rigger": 3,
+        "listener": 2
+      },
+      "log": [],
+      "upgrades": [],
+      "last": null
+    },
+    "focusAndSurge": {
+      "version": 1,
+      "specialty": "rigger",
+      "sector": 0,
+      "node": 0,
+      "phase": "result",
+      "hull": 6,
+      "maxHull": 6,
+      "supplies": 5,
+      "maxSupplies": 6,
+      "focus": 1,
+      "maxFocus": 2,
+      "skills": {
+        "pilot": 2,
+        "rigger": 3,
+        "listener": 2
+      },
+      "log": [
+        {
+          "sector": 0,
+          "node": 0,
+          "encounterName": "The Silent Buoy",
+          "choiceId": "rigger",
+          "label": "Net the buoy",
+          "skill": "rigger",
+          "target": 10,
+          "dice": [
+            6,
+            6,
+            6,
+            6
+          ],
+          "surges": [
+            6,
+            6
+          ],
+          "total": 36,
+          "success": true,
+          "text": "The buoy settles into your net. Its spare fittings are good, and its drum has saved a week's worth of pressure warnings.",
+          "focusSpent": 1,
+          "hullDelta": 0,
+          "suppliesDelta": 2
+        }
+      ],
+      "upgrades": [],
+      "last": {
+        "sector": 0,
+        "node": 0,
+        "encounterName": "The Silent Buoy",
+        "choiceId": "rigger",
+        "label": "Net the buoy",
+        "skill": "rigger",
+        "target": 10,
+        "dice": [
+          6,
+          6,
+          6,
+          6
+        ],
+        "surges": [
+          6,
+          6
+        ],
+        "total": 36,
+        "success": true,
+        "text": "The buoy settles into your net. Its spare fittings are good, and its drum has saved a week's worth of pressure warnings.",
+        "focusSpent": 1,
+        "hullDelta": 0,
+        "suppliesDelta": 2
+      }
+    },
+    "beforeTraining": {
+      "version": 1,
+      "specialty": "rigger",
+      "sector": 0,
+      "node": 2,
+      "phase": "upgrade",
+      "hull": 6,
+      "maxHull": 6,
+      "supplies": 6,
+      "maxSupplies": 6,
+      "focus": 1,
+      "maxFocus": 2,
+      "skills": {
+        "pilot": 2,
+        "rigger": 3,
+        "listener": 2
+      },
+      "log": [
+        {
+          "sector": 0,
+          "node": 0,
+          "encounterName": "The Silent Buoy",
+          "choiceId": "rigger",
+          "label": "Net the buoy",
+          "skill": "rigger",
+          "target": 10,
+          "dice": [
+            6,
+            6,
+            6,
+            6
+          ],
+          "surges": [
+            6,
+            6
+          ],
+          "total": 36,
+          "success": true,
+          "text": "The buoy settles into your net. Its spare fittings are good, and its drum has saved a week's worth of pressure warnings.",
+          "focusSpent": 1,
+          "hullDelta": 0,
+          "suppliesDelta": 2
+        },
+        {
+          "sector": 0,
+          "node": 1,
+          "encounterName": "Spindle Field",
+          "choiceId": "rigger",
+          "label": "Wind in the slack",
+          "skill": "rigger",
+          "target": 10,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "The winch gathers two clean coils. Your hold smells of warm machine oil for the first time in months.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 1
+        },
+        {
+          "sector": 0,
+          "node": 2,
+          "encounterName": "A Door in the Dark",
+          "choiceId": "rigger",
+          "label": "Bridge the gap",
+          "skill": "rigger",
+          "target": 9,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "Your wire bridge holds. One of the ferry hands spots a dent in your bow on the way in and stays outside to hammer it straight.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        }
+      ],
+      "upgrades": [],
+      "last": {
+        "sector": 0,
+        "node": 2,
+        "encounterName": "A Door in the Dark",
+        "choiceId": "rigger",
+        "label": "Bridge the gap",
+        "skill": "rigger",
+        "target": 9,
+        "dice": [
+          5,
+          5,
+          5
+        ],
+        "surges": [],
+        "total": 15,
+        "success": true,
+        "text": "Your wire bridge holds. One of the ferry hands spots a dent in your bow on the way in and stays outside to hammer it straight.",
+        "focusSpent": 0,
+        "hullDelta": 0,
+        "suppliesDelta": 0
+      }
+    },
+    "afterTraining": {
+      "version": 1,
+      "specialty": "rigger",
+      "sector": 1,
+      "node": 0,
+      "phase": "encounter",
+      "hull": 6,
+      "maxHull": 6,
+      "supplies": 6,
+      "maxSupplies": 6,
+      "focus": 2,
+      "maxFocus": 2,
+      "skills": {
+        "pilot": 2,
+        "rigger": 4,
+        "listener": 2
+      },
+      "log": [
+        {
+          "sector": 0,
+          "node": 0,
+          "encounterName": "The Silent Buoy",
+          "choiceId": "rigger",
+          "label": "Net the buoy",
+          "skill": "rigger",
+          "target": 10,
+          "dice": [
+            6,
+            6,
+            6,
+            6
+          ],
+          "surges": [
+            6,
+            6
+          ],
+          "total": 36,
+          "success": true,
+          "text": "The buoy settles into your net. Its spare fittings are good, and its drum has saved a week's worth of pressure warnings.",
+          "focusSpent": 1,
+          "hullDelta": 0,
+          "suppliesDelta": 2
+        },
+        {
+          "sector": 0,
+          "node": 1,
+          "encounterName": "Spindle Field",
+          "choiceId": "rigger",
+          "label": "Wind in the slack",
+          "skill": "rigger",
+          "target": 10,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "The winch gathers two clean coils. Your hold smells of warm machine oil for the first time in months.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 1
+        },
+        {
+          "sector": 0,
+          "node": 2,
+          "encounterName": "A Door in the Dark",
+          "choiceId": "rigger",
+          "label": "Bridge the gap",
+          "skill": "rigger",
+          "target": 9,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "Your wire bridge holds. One of the ferry hands spots a dent in your bow on the way in and stays outside to hammer it straight.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        }
+      ],
+      "upgrades": [
+        "rigger"
+      ],
+      "last": null
+    },
+    "win": {
+      "version": 1,
+      "specialty": "rigger",
+      "sector": 2,
+      "node": 2,
+      "phase": "won",
+      "hull": 6,
+      "maxHull": 6,
+      "supplies": 6,
+      "maxSupplies": 6,
+      "focus": 2,
+      "maxFocus": 2,
+      "skills": {
+        "pilot": 2,
+        "rigger": 5,
+        "listener": 2
+      },
+      "log": [
+        {
+          "sector": 0,
+          "node": 0,
+          "encounterName": "The Silent Buoy",
+          "choiceId": "rigger",
+          "label": "Net the buoy",
+          "skill": "rigger",
+          "target": 10,
+          "dice": [
+            6,
+            6,
+            6,
+            6
+          ],
+          "surges": [
+            6,
+            6
+          ],
+          "total": 36,
+          "success": true,
+          "text": "The buoy settles into your net. Its spare fittings are good, and its drum has saved a week's worth of pressure warnings.",
+          "focusSpent": 1,
+          "hullDelta": 0,
+          "suppliesDelta": 2
+        },
+        {
+          "sector": 0,
+          "node": 1,
+          "encounterName": "Spindle Field",
+          "choiceId": "rigger",
+          "label": "Wind in the slack",
+          "skill": "rigger",
+          "target": 10,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "The winch gathers two clean coils. Your hold smells of warm machine oil for the first time in months.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 1
+        },
+        {
+          "sector": 0,
+          "node": 2,
+          "encounterName": "A Door in the Dark",
+          "choiceId": "rigger",
+          "label": "Bridge the gap",
+          "skill": "rigger",
+          "target": 9,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "Your wire bridge holds. One of the ferry hands spots a dent in your bow on the way in and stays outside to hammer it straight.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 1,
+          "node": 0,
+          "encounterName": "The Listening Bowls",
+          "choiceId": "rigger",
+          "label": "Ground the dishes",
+          "skill": "rigger",
+          "target": 9,
+          "dice": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 20,
+          "success": true,
+          "text": "One copper lead silences an entire bank. Through the quiet comes the station's bearing, clear as a tuning fork.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 1,
+          "node": 1,
+          "encounterName": "The Open Workshop",
+          "choiceId": "rigger",
+          "label": "Fit a spare plate",
+          "skill": "rigger",
+          "target": 11,
+          "dice": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 20,
+          "success": true,
+          "text": "Your clamp fits the tender's plate exactly. When you tap the repaired seam, it answers with a single clear note.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 1,
+          "node": 2,
+          "encounterName": "The Pressure Line",
+          "choiceId": "rigger",
+          "label": "Brace the keel",
+          "skill": "rigger",
+          "target": 11,
+          "dice": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 20,
+          "success": true,
+          "text": "The brace carries the impact through the keel. It seats so well that you leave it in place.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 2,
+          "node": 0,
+          "encounterName": "The Broken Iris",
+          "choiceId": "rigger",
+          "label": "Jack the petals",
+          "skill": "rigger",
+          "target": 12,
+          "dice": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 25,
+          "success": true,
+          "text": "The petals spread. Once inside, you use the jacks a second time to press a crease out of your hull.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 2,
+          "node": 1,
+          "encounterName": "The Paper Forecast",
+          "choiceId": "rigger",
+          "label": "Couple the recorder",
+          "skill": "rigger",
+          "target": 12,
+          "dice": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 25,
+          "success": true,
+          "text": "The recorder feeds the timing strip straight into your desk. Its empty shell makes a sound patch for the hull.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 2,
+          "node": 2,
+          "encounterName": "The Last Window",
+          "choiceId": "rigger",
+          "label": "Raise the broken mast",
+          "skill": "rigger",
+          "target": 14,
+          "dice": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 25,
+          "success": true,
+          "text": "You winch the mast upright from your skiff. A line of green lamps climbs its spine as every shelter acknowledges the warning.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        }
+      ],
+      "upgrades": [
+        "rigger",
+        "rigger"
+      ],
+      "last": {
+        "sector": 2,
+        "node": 2,
+        "encounterName": "The Last Window",
+        "choiceId": "rigger",
+        "label": "Raise the broken mast",
+        "skill": "rigger",
+        "target": 14,
+        "dice": [
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "surges": [],
+        "total": 25,
+        "success": true,
+        "text": "You winch the mast upright from your skiff. A line of green lamps climbs its spine as every shelter acknowledges the warning.",
+        "focusSpent": 0,
+        "hullDelta": 0,
+        "suppliesDelta": 0
+      }
+    },
+    "wreck": {
+      "version": 1,
+      "specialty": "pilot",
+      "sector": 1,
+      "node": 0,
+      "phase": "lost",
+      "hull": 0,
+      "maxHull": 6,
+      "supplies": 3,
+      "maxSupplies": 6,
+      "focus": 2,
+      "maxFocus": 2,
+      "skills": {
+        "pilot": 4,
+        "rigger": 2,
+        "listener": 2
+      },
+      "log": [
+        {
+          "sector": 0,
+          "node": 0,
+          "encounterName": "The Silent Buoy",
+          "choiceId": "pilot",
+          "label": "Catch its orbit",
+          "skill": "pilot",
+          "target": 8,
+          "dice": [
+            1,
+            1,
+            1
+          ],
+          "surges": [],
+          "total": 3,
+          "success": false,
+          "text": "The antenna scores your bow. A pencilled bearing flashes past the window just slowly enough to copy.",
+          "focusSpent": 0,
+          "hullDelta": -1,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 0,
+          "node": 1,
+          "encounterName": "Spindle Field",
+          "choiceId": "pilot",
+          "label": "Ride the shadow",
+          "skill": "pilot",
+          "target": 9,
+          "dice": [
+            1,
+            1,
+            1
+          ],
+          "surges": [],
+          "total": 3,
+          "success": false,
+          "text": "A warming cable snags the bow. You shed two outer plates before it breaks free.",
+          "focusSpent": 0,
+          "hullDelta": -2,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 0,
+          "node": 2,
+          "encounterName": "A Door in the Dark",
+          "choiceId": "pilot",
+          "label": "Match the rail",
+          "skill": "pilot",
+          "target": 11,
+          "dice": [
+            1,
+            1,
+            1
+          ],
+          "surges": [],
+          "total": 3,
+          "success": false,
+          "text": "You strike the rail hard enough to crack the docking collar. The three ferry hands pull one another across.",
+          "focusSpent": 0,
+          "hullDelta": -2,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 1,
+          "node": 0,
+          "encounterName": "The Listening Bowls",
+          "choiceId": "pilot",
+          "label": "Fly below the rims",
+          "skill": "pilot",
+          "target": 10,
+          "dice": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "surges": [],
+          "total": 4,
+          "success": false,
+          "text": "A loose dish tips against your flank. Beyond its rim, the source finally stands out.",
+          "focusSpent": 0,
+          "hullDelta": -1,
+          "suppliesDelta": 0
+        }
+      ],
+      "upgrades": [
+        "pilot"
+      ],
+      "last": {
+        "sector": 1,
+        "node": 0,
+        "encounterName": "The Listening Bowls",
+        "choiceId": "pilot",
+        "label": "Fly below the rims",
+        "skill": "pilot",
+        "target": 10,
+        "dice": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "surges": [],
+        "total": 4,
+        "success": false,
+        "text": "A loose dish tips against your flank. Beyond its rim, the source finally stands out.",
+        "focusSpent": 0,
+        "hullDelta": -1,
+        "suppliesDelta": 0
+      }
+    },
+    "failedBroadcast": {
+      "version": 1,
+      "specialty": "listener",
+      "sector": 2,
+      "node": 2,
+      "phase": "lost",
+      "hull": 6,
+      "maxHull": 6,
+      "supplies": 6,
+      "maxSupplies": 6,
+      "focus": 2,
+      "maxFocus": 2,
+      "skills": {
+        "pilot": 2,
+        "rigger": 2,
+        "listener": 5
+      },
+      "log": [
+        {
+          "sector": 0,
+          "node": 0,
+          "encounterName": "The Silent Buoy",
+          "choiceId": "listener",
+          "label": "Tune the carrier",
+          "skill": "listener",
+          "target": 7,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "Behind the weather tone, a woman's voice repeats a set of coordinates. It breaks off each time on the same breath.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 0,
+          "node": 1,
+          "encounterName": "Spindle Field",
+          "choiceId": "listener",
+          "label": "Hear the tension",
+          "skill": "listener",
+          "target": 8,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "You tap the outside plate and listen. The still cables answer low. Their shadows mark a clean lane.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 0,
+          "node": 2,
+          "encounterName": "A Door in the Dark",
+          "choiceId": "listener",
+          "label": "Answer the lamps",
+          "skill": "listener",
+          "target": 9,
+          "dice": [
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 15,
+          "success": true,
+          "text": "The lamps answer in shifts. Three tired people come aboard with one request. Get a storm warning to the shelters.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 1,
+          "node": 0,
+          "encounterName": "The Listening Bowls",
+          "choiceId": "listener",
+          "label": "Separate the echo",
+          "skill": "listener",
+          "target": 11,
+          "dice": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 20,
+          "success": true,
+          "text": "You erase the forecast from the recording. The bare knock leads to a dish whose service locker still holds fresh cells.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 2
+        },
+        {
+          "sector": 1,
+          "node": 1,
+          "encounterName": "The Open Workshop",
+          "choiceId": "listener",
+          "label": "Trace a live circuit",
+          "skill": "listener",
+          "target": 9,
+          "dice": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 20,
+          "success": true,
+          "text": "You follow a faint hum to a cell strapped under the bench. Someone has written FULL on both ends.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 1
+        },
+        {
+          "sector": 1,
+          "node": 2,
+          "encounterName": "The Pressure Line",
+          "choiceId": "listener",
+          "label": "Time the lull",
+          "skill": "listener",
+          "target": 10,
+          "dice": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 20,
+          "success": true,
+          "text": "The children's numbers vanish in bursts of static. You count the gaps instead and take the next one.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 2,
+          "node": 0,
+          "encounterName": "The Broken Iris",
+          "choiceId": "listener",
+          "label": "Read the motor hum",
+          "skill": "listener",
+          "target": 10,
+          "dice": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 25,
+          "success": true,
+          "text": "A click precedes each movement. You count three clicks and the ferry hands push the skiff cleanly through.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 2,
+          "node": 1,
+          "encounterName": "The Paper Forecast",
+          "choiceId": "listener",
+          "label": "Read the pressure marks",
+          "skill": "listener",
+          "target": 12,
+          "dice": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "surges": [],
+          "total": 25,
+          "success": true,
+          "text": "The marks give you the arrival time for each shelter. A spare recorder cell is tied inside the spool.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        },
+        {
+          "sector": 2,
+          "node": 2,
+          "encounterName": "The Last Window",
+          "choiceId": "listener",
+          "label": "Borrow the storm's voice",
+          "skill": "listener",
+          "target": 14,
+          "dice": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surges": [],
+          "total": 5,
+          "success": false,
+          "text": "The forecast rides the carrier for three clear seconds. Then the front folds over it, and no shelter answers.",
+          "focusSpent": 0,
+          "hullDelta": 0,
+          "suppliesDelta": 0
+        }
+      ],
+      "upgrades": [
+        "listener",
+        "listener"
+      ],
+      "last": {
+        "sector": 2,
+        "node": 2,
+        "encounterName": "The Last Window",
+        "choiceId": "listener",
+        "label": "Borrow the storm's voice",
+        "skill": "listener",
+        "target": 14,
+        "dice": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "surges": [],
+        "total": 5,
+        "success": false,
+        "text": "The forecast rides the carrier for three clear seconds. Then the front folds over it, and no shelter answers.",
+        "focusSpent": 0,
+        "hullDelta": 0,
+        "suppliesDelta": 0
+      }
+    }
+  }
+}

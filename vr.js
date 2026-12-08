@@ -633,6 +633,7 @@
       gpu = renderer(gl,surface);
       let model, modelKey = "", screenKey = "", hoverKey = "", dirty = true, refreshAt = 0;
       let wasGazeOnly = false, dwellKey = "", dwellStart = 0, lastGazeEnd = null, dwellLock = null;
+      let lastControllerRoll = null;
       const leave = () => { session.end().catch(() => {}); };
       const activate = id => adapter.activate(id);
       function sync() {
@@ -657,7 +658,14 @@
       session.addEventListener("select",event => {
         if (!space) return;
         const pose = event.frame.getPose(event.inputSource.targetRaySpace,space);
-        if (pose) execute(aim(pose.transform.matrix,panel).button);
+        if (!pose) return;
+        const ray = aim(pose.transform.matrix,panel);
+        // The first rescue button can occupy the space just used to roll.
+        if (model.rescue && lastControllerRoll && event.timeStamp - lastControllerRoll.time < 500 &&
+            Math.hypot(...sub(ray.end,lastControllerRoll.end)) < .035) return;
+        const wasRescue = model.rescue;
+        execute(ray.button);
+        lastControllerRoll = !wasRescue && model.rescue ? {time:event.timeStamp, end:ray.end} : null;
       });
       function frame(now,frameState) {
         if (disposed) return;
