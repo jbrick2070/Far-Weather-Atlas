@@ -295,18 +295,13 @@
     }
   `;
   const frontDishVertex = transform + `
-    attribute vec3 data;
+    attribute vec4 data;
     varying vec3 color;
     uniform float arrival;
     void main() {
-      // Recover the coordinates of the canted bowl in relayGeometry.
-      float x = position.x-2.99;
-      float y = (position.y-4.599-x*.19)/.84;
-      float radius = length(vec2(x,y));
-      float lip = smoothstep(.395,.475,radius)*(1.0-smoothstep(.52,.58,radius));
-      lip *= smoothstep(-8.55,-8.38,position.z)*smoothstep(-.28,.26,y-x*.55);
+      // The fourth material component marks metal that catches the low sun.
       float sunlight = 1.0-smoothstep(.58,.80,arrival);
-      color = data*mix(.37,.92,sunlight) + sunlight*lip*vec3(.62,.44,.24);
+      color = data.rgb*mix(.37,.92,sunlight) + sunlight*data.a*vec3(.69,.49,.26);
       gl_Position = project(position);
     }
   `;
@@ -345,15 +340,16 @@
     };
   }
 
-  function relayGeometry() {
+  function relayGeometry(pressureLine = false) {
     const triangles = [], beam = beamGeometry(triangles);
     // Place the relay above the console's upper beam at the seated viewpoint.
     const anchor = [3.05,4.02,-8.7];
     const silver = [.36,.48,.46], dark = [.12,.24,.25], amber = [.83,.54,.26];
     const tile = [.16,.30,.37], seam = [.27,.43,.48];
+    const material = (color,glint = 0) => pressureLine ? [...color,glint] : color;
     const point = (x,y,z = 0) => add(anchor,[x,y+x*.19,z-x*.21]);
     function build(a,b,w,h,color) {
-      beam(point(...a),point(...b),w,h,color);
+      beam(point(...a),point(...b),w,h,material(color));
     }
     build([-1.25,0],[1.30,0],.18,.20,silver);
     build([-.27,0],[.28,0],.43,.29,dark);
@@ -370,16 +366,45 @@
       return point(-.06+x,.59+y*.84,.09+depth+y*.40+x*.18);
     });
     const inner = ring(.27,.07), rim = ring(.49,.24);
+    const hub = pressureLine ? ring(.109,.012) : null;
+    function panel(a,b,c,d) {
+      triangles.push(...a,...b,...c,...a,...c,...d);
+    }
     for (let i=0;i<rim.length;i++) {
       const j = (i+1)%rim.length;
-      const shade = scale(silver,.62+.18*Math.sin(i*Math.PI/8));
-      for (const vertex of [center,inner[i],inner[j],inner[i],rim[i],rim[j],inner[i],rim[j],inner[j]]) {
-        triangles.push(...vertex,...shade);
+      const angle = i*Math.PI/8;
+      const shade = scale(silver,.62+.18*Math.sin(angle));
+      // The storm relay has a deep petrol bowl. The outer lip and the
+      // reflective face are separate pieces, so sunlight stays on the lip.
+      const petalLight = .93+.25*Math.cos(angle+.9)-.06*(i%2);
+      const surface = (vertex,tone) => [...vertex,...material(pressureLine ? scale([.20,.27,.29],petalLight*tone) : shade)];
+      const left = surface(inner[i],.86), right = surface(inner[j],.86);
+      if (hub) {
+        const metal = material([.22,.29,.30]);
+        for (const vertex of [center,hub[i],hub[j]]) triangles.push(...vertex,...metal);
+        panel(surface(hub[i],.48),left,right,surface(hub[j],.48));
+      } else {
+        triangles.push(...center,...shade,...left,...right);
       }
-      beam(rim[i],rim[j],.027,.027,silver);
+      panel(left,surface(rim[i],1.20),surface(rim[j],1.20),right);
+      // Two adjacent lengths of folded metal pick up the last direct light.
+      const glint = i === 2 ? .96 : i === 3 ? .44 : 0;
+      beam(rim[i],rim[j],.027,.027,material(silver,glint));
     }
-    build([-.06,.59,.09],[.01,.66,.46],.042,.040,silver);
-    build([.01,.66,.46],[.026,.678,.51],.059,.047,amber);
+    if (pressureLine) {
+      const feed = point(-.255,.81,.46);
+      // The feed sits forward of three feet on the lip. One leg catches
+      // enough sky light to stay legible after the storm passes over.
+      for (const [foot,width,color] of [[13,.032,[.52,.61,.60]],[1,.023,[.34,.41,.42]],[8,.024,[.26,.34,.35]]]) {
+        beam(rim[foot],feed,width,width,material(color));
+      }
+      const neck = point(-.28,.85,.515);
+      beam(feed,neck,.119,.107,material([.61,.67,.66],.12));
+      beam(neck,point(-.315,.899,.575),.072,.065,material([.31,.41,.43]));
+    } else {
+      build([-.06,.59,.09],[.01,.66,.46],.042,.040,silver);
+      build([.01,.66,.46],[.026,.678,.51],.059,.047,amber);
+    }
     for (const side of [-1,1]) {
       build([side*.34,.05],[side*.66,.41],.08,.07,silver);
       for (let i=0;i<6;i++) {
@@ -587,6 +612,7 @@
     }));
     const cabin = buffer(cockpitGeometry());
     const scenery = [buffer(wreckGeometry()),buffer(relayGeometry()),buffer(weatherStationGeometry())];
+    const stormRelay = buffer(relayGeometry(true));
     function landmark(asset,geometry = unpackMesh) {
       if (!asset) return null;
       try {
@@ -688,7 +714,9 @@
           gl.uniform1f(dishArrival,storm);
         }
         gl.enable(gl.DEPTH_TEST);
-        if (encounterId === "wake" && buoy) {
+        if (storm >= 0) {
+          mesh(stormRelay,7,gl.TRIANGLES);
+        } else if (encounterId === "wake" && buoy) {
           drawBuoy(view,now);
         } else {
           mesh(encounterId === "lock" && ferry ? ferry : scenery[sectorIndex],6,gl.TRIANGLES);
