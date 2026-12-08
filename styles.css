@@ -131,9 +131,15 @@ dialog::backdrop { background: #080b0bd9; }
 .log-item summary { cursor: pointer; }
 .log-item summary strong { margin: 0 10px; }
 .log-item .prose { margin-top: 12px; }
-.scene { border: 1px solid var(--line); background-color: var(--surface); padding: clamp(22px, 3vw, 44px); background-size: cover; background-position: center; }
-.scene .eyebrow { margin-bottom: 12px; }
-.scene .prose { margin-top: 13px; color: #d7d8d1; max-width: 620px; }
+.scene { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); min-height: clamp(198px,18vw,246px); background: var(--surface); border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.scene-copy { grid-column: 1; grid-row: 1; align-self: center; padding: clamp(20px,2.8vw,44px); }
+.scene-art { position: relative; grid-column: 2; grid-row: 1; }
+.scene-art img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.scene-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,var(--surface),transparent 23%); }
+.scene .eyebrow { margin-bottom: 12px; display: block; line-height: 1.5; }
+.scene .eyebrow::before { display: inline-block; width: 16px; margin-right: 8px; vertical-align: .25em; }
+.scene-progress { display: inline-block; margin-left: 9px; padding-left: 9px; border-left: 1px solid #54605a; color: var(--muted); }
+.scene .prose { margin-top: 12px; color: #d7d8d1; max-width: 57ch; }
 .scene-layout { display: grid; grid-template-columns: minmax(0,2.65fr) minmax(240px,1fr); gap: clamp(18px,2.2vw,36px); margin-top: 24px; }
 .action-list { display: grid; gap: 8px; }
 .first-roll-hint { font-size: 13px; color: var(--muted); margin: -4px 0 12px; }
@@ -190,6 +196,20 @@ dialog::backdrop { background: #080b0bd9; }
   .section-head { margin-bottom: 10px; } .hero-actions { gap: 7px; }
   .focus-btn { min-height: 36px; }
 }
+@media (max-width: 600px) {
+  .scene { grid-template-columns: minmax(0,1fr); min-height: 0; }
+  .scene-art { grid-column: 1; height: clamp(70px,22vw,115px); border-bottom: 1px solid var(--line); }
+  .scene-art::after { display: none; }
+  .scene-copy { grid-row: 2; padding: 16px 18px 18px; }
+  .scene .eyebrow { margin-bottom: 7px; font-size: 10px; letter-spacing: .04em; }
+  .scene-progress { display: block; border-left: 0; margin-left: 0; padding-left: 0; }
+  .scene h1 { font-size: clamp(30px,8vw,43px); }
+  .scene .prose { margin-top: 8px; font-size: 14px; }
+  .scene-layout { margin-top: 18px; }
+}
+@media (max-width: 600px) and (max-height: 640px) {
+  .scene-art { height: 52px; }
+}
 @media (max-width: 490px) {
   .hero { align-items: flex-end; min-height: 435px; padding: 23px 21px; background-size: auto 62%; background-position: 71% -17px; }
   .hero::before { background: linear-gradient(0deg,#080b09 18%,#080b09e6 39%,#080b0960 68%,transparent 100%); }
@@ -202,5 +222,12 @@ dialog::backdrop { background: #080b0bd9; }
   .action-card { grid-template-columns: 1fr auto; gap: 8px; } .action-icon { display: none; }
   .console-footer { align-items: flex-start; } .dialog-body { padding: 20px; }
   .log-item summary strong { display: inline-block; margin: 4px 5px 4px 0; } .log-item summary .micro { display: block; }
+}
+@media (max-width: 360px) {
+  .brand { gap: 6px; }
+  .brand span { font-size: 12px; }
+  .brand svg { width: 23px; height: 23px; }
+  .mast-actions { gap: 4px; }
+  .vr-button { gap: 5px; padding-inline: 8px; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }

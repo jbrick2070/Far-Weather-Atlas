@@ -14,6 +14,7 @@
   }
   const images = ["assets/drift-wreck.webp", "assets/weather-array.webp", "assets/storm-horizon.webp"];
   const sectors = game.sectors;
+  const encounterCount = sectors.reduce((count, sector) => count + sector.encounters.length, 0);
   const standby = game.create("pilot");
   const glyphs = {
     arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
@@ -132,12 +133,14 @@
   function trace() {
     return `<div class="route-trace" aria-label="Flight path">${sectors.map((sector,i) => `<div class="${state.sector === i ? "current" : ""}">${icon(i < state.sector ? "check" : i === state.sector ? "ship" : "dot")}${number(i+1)} &nbsp; ${esc(sector.name)}${i === state.sector ? " · here" : ""}</div>`).join("")}</div>`;
   }
-  function rubric() {
-    return `Sector ${number(state.sector+1)} · ${sectors[state.sector].name} &nbsp; / &nbsp; Encounter ${state.node+1} of 3`;
+  function scene(eyebrow,title,body,{sector = state.sector, progress = ""} = {}) {
+    return `<section class="scene"><div class="scene-art"><img src="${images[sector]}" alt=""></div>
+      <div class="scene-copy"><p class="eyebrow"><span>${esc(eyebrow)}</span>${progress ? `<span class="sr-only">. </span><span class="scene-progress">${esc(progress)}</span>` : ""}</p>
+      <h1>${esc(title)}</h1><p class="prose">${esc(body)}</p></div></section>`;
   }
-  function scene(eyebrow,title,body) {
-    return `<section class="scene" style="background-image:linear-gradient(90deg,#0d1414f5 18%,#0e1515d9 52%,#12181659),url('${images[state.sector]}')">
-      <p class="eyebrow">${eyebrow}</p><h1>${esc(title)}</h1><p class="prose">${esc(body)}</p></section>`;
+  function crossingBrief() {
+    const sector = state.sector + 1;
+    return { sector, body: `Ahead lies ${sectors[sector].name}. Train one skill to gain a permanent die. Crossing restores one focus, up to two.` };
   }
   function actionPhase() {
     const item = game.encounter(state);
@@ -178,7 +181,7 @@
     const heading = victory ? "The warning got through." : state.hull === 0 ? "The skiff falls silent." : "The window closed.";
     const body = state.hull === 0 ? "The last hull plate gives way. Your route and the choices that brought you here are preserved in the flight log." : state.last.text;
     return scene("Expedition debrief · " + (victory ? "Mission complete" : "Mission lost"),heading,body) +
-      `<div class="scene-layout"><div class="page-panel"><h2 class="section-title">Expedition summary</h2><p class="prose" style="margin-top:10px">${state.log.length} of 9 encounters flown · ${state.log.filter(l=>l.success).length} checks passed · ${labelSkill(state.specialty)} specialty</p>
+      `<div class="scene-layout"><div class="page-panel"><h2 class="section-title">Expedition summary</h2><p class="prose" style="margin-top:10px">${state.log.length} of ${encounterCount} encounters flown · ${state.log.filter(l=>l.success).length} checks passed · ${labelSkill(state.specialty)} specialty</p>
       <div class="ending-actions">${button("log","Read flight log","secondary","log")}${button("launch","Fly again","primary","arrow")}</div></div>${telemetry()}</div>`;
   }
   function deck() {
@@ -186,10 +189,17 @@
     if (ended()) return ending();
     const crossing = state.phase === "upgrade";
     const item = game.encounter(state);
-    const heading = crossing ? "Train for the next sector" : item.name;
-    const body = crossing ? `Ahead lies ${sectors[state.sector+1].name}. Train one skill to gain a permanent die. Crossing restores one focus, up to two.` : item.description;
     const action = crossing ? `<div class="section-head"><h2>Choose a skill</h2></div><div class="action-list">${game.specialties.map(s => option("train-"+s.id,s.name,`${state.skills[s.id]} dice → ${state.skills[s.id]+1} dice`,s.id)).join("")}</div>` : state.phase === "result" ? resultPhase() : actionPhase();
-    return scene(crossing ? "Sector crossing" : rubric(),heading,body) + `<div class="scene-layout"><section>${action}</section><div class="side-stack">${telemetry()}${trace()}</div></div>`;
+    const currentSector = sectors[state.sector];
+    let brief;
+    if (crossing) {
+      const {sector,body} = crossingBrief();
+      brief = scene("Sector crossing","Train for the next sector",body,{sector});
+    } else {
+      const progress = `Encounter ${state.node+1} of ${currentSector.encounters.length}`;
+      brief = scene(`Sector ${number(state.sector+1)} · ${currentSector.name}`,item.name,item.description,{progress});
+    }
+    return brief + `<div class="scene-layout"><section>${action}</section><div class="side-stack">${telemetry()}${trace()}</div></div>`;
   }
   function guidePage() {
     return `<div class="page-head"><p class="eyebrow">Crew reference</p><h1>Field guide</h1><p class="prose">Everything you need for a run through the Cinder Reach.</p></div>
@@ -268,9 +278,13 @@
     }
     if (!state) return {...view,actions:[act("launch","Launch expedition")]};
     if (ended()) return {...view,eyebrow:"Expedition debrief",title:state.phase === "won" ? "Warning delivered" : "Mission lost",body:state.hull === 0 ? "Your skiff lost its last hull plate." : state.last.text,actions:[act("launch","Fly again")]};
-    if (state.phase === "upgrade") return {...view,eyebrow:"Sector crossing",title:"Train one skill",body:"Gain a permanent die in one skill and regain one focus, up to two.",actions:game.specialties.map(r=>act("train-"+r.id,r.name,`${state.skills[r.id]} dice → ${state.skills[r.id]+1} dice`))};
+    if (state.phase === "upgrade") {
+      const {sector,body} = crossingBrief();
+      return {...view,scene:sector,eyebrow:"Sector crossing",title:"Train one skill",body,actions:game.specialties.map(r=>act("train-"+r.id,r.name,`${state.skills[r.id]} dice → ${state.skills[r.id]+1} dice`))};
+    }
     const e = game.encounter(state);
-    const heading = `Sector ${state.sector+1} · ${sectors[state.sector].name} · Encounter ${state.node+1}/3`;
+    const sector = sectors[state.sector];
+    const heading = `Sector ${state.sector+1} · ${sector.name} · Encounter ${state.node+1}/${sector.encounters.length}`;
     if (state.phase === "result") {
       const l = state.last;
       return {...view,eyebrow:heading,title:l.success ? "Check passed" : "Check failed",body:`${l.label}. Rolled ${[...l.dice,...l.surges].join(" + ")} = ${l.total}, target ${l.target}. ${l.text} ${changeText(l)}.`,actions:[act("advance",continueLabel())]};
