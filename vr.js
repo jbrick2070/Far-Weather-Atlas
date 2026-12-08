@@ -207,7 +207,7 @@
         return dust * vec3(.32,.29,.23);
       }
       if (sector == 1) {
-        float plane = d.y + d.x*.14 - .33;
+        float plane = d.y + d.x*.14 - .45;
         float haze = exp(-24.0*plane*plane);
         return haze * noise(d*15.0) * vec3(.055,.16,.17);
       }
@@ -293,23 +293,45 @@
   function relayGeometry() {
     const triangles = [], beam = beamGeometry(triangles);
     // Place the relay above the console's upper beam at the seated viewpoint.
-    const anchor = [3.34,3.63,-8.7];
-    const silver = [.28,.42,.41], dark = [.12,.24,.25], amber = [.72,.48,.24];
-    const point = (x,y) => add(anchor,[x,y+x*.19,-x*.21]);
+    const anchor = [3.05,4.02,-8.7];
+    const silver = [.36,.48,.46], dark = [.12,.24,.25], amber = [.83,.54,.26];
+    const tile = [.16,.30,.37], seam = [.27,.43,.48];
+    const point = (x,y,z = 0) => add(anchor,[x,y+x*.19,z-x*.21]);
     function build(a,b,w,h,color) {
       beam(point(...a),point(...b),w,h,color);
     }
     build([-1.25,0],[1.30,0],.18,.20,silver);
-    build([-.25,0],[.27,0],.45,.42,dark);
-    build([0,0],[0,.86],.05,.055,silver);
-    build([-.31,.54],[.31,.54],.03,.04,silver);
-    build([0,.84],[0,.93],.06,.06,amber);
+    build([-.27,0],[.28,0],.43,.29,dark);
+    build([-.16,.10],[.16,.10],.46,.045,silver);
+    build([0,.12],[.08,.51],.082,.078,silver);
+    build([.37,.14],[.51,.98],.032,.042,silver);
+    build([.50,.93],[.52,1.00],.060,.060,amber);
+
+    // Rings sit closer to the viewer than the bowl's center.
+    const center = point(-.06,.59,.09);
+    const ring = (radius,depth) => Array.from({length:16},(_,i) => {
+      const angle = i * Math.PI/8;
+      const x = radius*Math.cos(angle), y = radius*Math.sin(angle);
+      return point(-.06+x,.59+y*.84,.09+depth+y*.40+x*.18);
+    });
+    const inner = ring(.27,.07), rim = ring(.49,.24);
+    for (let i=0;i<rim.length;i++) {
+      const j = (i+1)%rim.length;
+      const shade = scale(silver,.62+.18*Math.sin(i*Math.PI/8));
+      for (const vertex of [center,inner[i],inner[j],inner[i],rim[i],rim[j],inner[i],rim[j],inner[j]]) {
+        triangles.push(...vertex,...shade);
+      }
+      beam(rim[i],rim[j],.027,.027,silver);
+    }
+    build([-.06,.59,.09],[.01,.66,.46],.042,.040,silver);
+    build([.01,.66,.46],[.026,.678,.51],.059,.047,amber);
     for (const side of [-1,1]) {
       build([side*.34,.05],[side*.66,.41],.08,.07,silver);
       for (let i=0;i<6;i++) {
         const x = side*(.68+i*.14);
-        build([x,.25],[x,.73],.12,.055,dark);
+        build([x,.25],[x,.73],.12,.055,scale(tile,i%2 === 0 ? 1 : .83));
       }
+      build([side*.61,.47,.075],[side*1.45,.47,.075],.024,.024,seam);
       build([side*.61,.22],[side*1.45,.22],.035,.035,silver);
       build([side*.61,.74],[side*1.45,.74],.035,.035,silver);
       build([side*1.43,.22],[side*1.51,.24],.055,.055,amber);
@@ -366,7 +388,7 @@
     const sky = effect(skyVertex,skyFragment), colors = effect(colorVertex,colorFragment), screen = effect(panelVertex,panelFragment);
     const tint = gl.getUniformLocation(sky.p,"tint"), sector = gl.getUniformLocation(sky.p,"sector");
     const dotScale = gl.getUniformLocation(colors.p,"dotScale");
-    const tints = [[.78,.64,.47],[.63,.59,.46],[.94,.46,.24]];
+    const tints = [[.78,.64,.47],[.41,.68,.66],[.94,.46,.24]];
     const corners = [];
     for (const x of [-35,35]) for (const y of [-35,35]) for (const z of [-35,35]) corners.push([x,y,z]);
     const skyBox = buffer(faces.flatMap(face => quad.flatMap(i => corners[face[i]])));
