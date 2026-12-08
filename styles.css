@@ -138,6 +138,18 @@ dialog::backdrop { background: #080b0bd9; }
 .scene-copy { grid-column: 1; grid-row: 1; align-self: center; padding: clamp(20px,2.8vw,44px); }
 .scene-art { position: relative; grid-column: 2; grid-row: 1; }
 .scene-art img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.front-approach { position: absolute; inset: 0; animation: storm-arrival linear both; }
+@keyframes storm-arrival { from { opacity: 1; } to { opacity: 0; } }
+@supports (mask-image: linear-gradient(black, transparent)) {
+  .front-approach {
+    mask-image: linear-gradient(100deg, black 35%, transparent 65%);
+    mask-size: 340% 100%;
+    mask-repeat: no-repeat;
+    animation-name: storm-sweep;
+  }
+  @keyframes storm-sweep { from { mask-position: 0% center; } to { mask-position: 100% center; } }
+}
+@media (prefers-reduced-motion: reduce) { .front-approach { display: none; } }
 .scene-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,var(--surface),transparent 23%); }
 .scene .eyebrow { margin-bottom: 12px; display: block; line-height: 1.5; }
 .scene .eyebrow::before { display: inline-block; width: 16px; margin-right: 8px; vertical-align: .25em; }

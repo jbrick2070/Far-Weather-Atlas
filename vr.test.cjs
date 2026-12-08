@@ -6,13 +6,16 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
+function readPlate(file) {
+  const plate = readFileSync(join(__dirname, "assets", file));
+  assert.equal(plate.toString("ascii", 0, 4), "RIFF");
+  assert.equal(plate.toString("ascii", 8, 12), "WEBP");
+  assert.equal(plate.readUInt32LE(4), plate.length - 8);
+  return plate;
+}
+
 function checkLandmark(plates, meshFile, name) {
-  for (const file of plates) {
-    const plate = readFileSync(join(__dirname, "assets", file));
-    assert.equal(plate.toString("ascii", 0, 4), "RIFF");
-    assert.equal(plate.toString("ascii", 8, 12), "WEBP");
-    assert.equal(plate.readUInt32LE(4), plate.length - 8);
-  }
+  plates.forEach(readPlate);
   const window = {};
   runInNewContext(readFileSync(join(__dirname, "assets", meshFile), "utf8"), { window });
   const points = Buffer.from(window[name].vertices, "base64");
@@ -34,6 +37,14 @@ test("the offline ferry artwork includes a WebP plate and complete indexed trian
 
 test("the offline weather buoy has desktop and phone plates and complete indexed triangles", () => {
   checkLandmark(["silent-buoy.webp", "silent-buoy-phone.webp"], "buoy-mesh.js", "BuoyMesh");
+});
+
+test("the Pressure Line ships distinct approach and settled frames at both sizes", () => {
+  for (const suffix of ["","-phone"]) {
+    const approach = readPlate(`pressure-line-approach${suffix}.webp`);
+    const settled = readPlate(`pressure-line${suffix}.webp`);
+    assert.ok(!approach.equals(settled), "The dust front must change between its two plates.");
+  }
 });
 
 test("headset exit during setup reports cancellation and permits another request", async () => {

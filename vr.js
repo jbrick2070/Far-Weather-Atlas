@@ -256,6 +256,60 @@
     varying vec3 color;
     void main() { gl_FragColor = vec4(color,1.0); }
   `;
+  // A distant sheet between the stars and the relay. Its alpha also eclipses background stars.
+  const frontFragment = `
+    precision highp float;
+    varying vec3 direction;
+    uniform float arrival;
+    float dustHash(vec2 cell) {
+      vec3 p = fract(cell.xyx*.1031);
+      p += dot(p,p.yzx+33.33);
+      return fract((p.x+p.y)*p.z);
+    }
+    float grain(vec2 p) {
+      vec2 cell = floor(p), f = fract(p);
+      f = f*f*(3.0-2.0*f);
+      return mix(mix(dustHash(cell),dustHash(cell+vec2(1,0)),f.x),
+                 mix(dustHash(cell+vec2(0,1)),dustHash(cell+vec2(1,1)),f.x),f.y);
+    }
+    void main() {
+      vec2 p = direction.xy / -direction.z;
+      float swell = grain(p*vec2(9.0,24.0));
+      float flecks = grain(p*vec2(61.0,110.0));
+      float height = p.y - (.47 + p.x*.12 + .025*sin(4.7*p.x));
+      height += .049*(swell-.5) + .011*(flecks-.5);
+      float dust = exp(-abs(height)*24.0);
+      float core = exp(-abs(height)*124.0);
+      float wisps = exp(-abs(height-.048-.025*swell)*57.0);
+      float density = dust*(.53+.36*swell) + core*.45 + wisps*.21;
+      float edge = mix(1.78,-.04,smoothstep(0.0,1.0,arrival));
+      float edgeDistance = p.x-edge + .15*(swell-.5);
+      float shadow = smoothstep(-.14,.10,edgeDistance);
+      float cloudDepth = (height-.035+.04*(swell-.5))*8.4;
+      density = max(density,shadow*(.73+.24*swell)*exp(-cloudDepth*cloudDepth));
+      vec3 chalk = mix(vec3(.31,.42,.43),vec3(.95,.88,.71),core*.79+flecks*.20);
+      vec3 umbra = mix(vec3(.008,.015,.021),vec3(.084,.106,.116),swell*.83+flecks*.17);
+      umbra += vec3(.065,.083,.093)*(1.0-smoothstep(.02,.25,abs(edgeDistance)))*swell;
+      float fade = (1.0-smoothstep(1.40,1.78,abs(p.x))) * (1.0-smoothstep(.17,.24,abs(height)));
+      gl_FragColor = vec4(mix(chalk,umbra,shadow),fade*min(.98,density*(1.0+.45*shadow)));
+    }
+  `;
+  const frontDishVertex = transform + `
+    attribute vec3 data;
+    varying vec3 color;
+    uniform float arrival;
+    void main() {
+      // Recover the coordinates of the canted bowl in relayGeometry.
+      float x = position.x-2.99;
+      float y = (position.y-4.599-x*.19)/.84;
+      float radius = length(vec2(x,y));
+      float lip = smoothstep(.395,.475,radius)*(1.0-smoothstep(.52,.58,radius));
+      lip *= smoothstep(-8.55,-8.38,position.z)*smoothstep(-.28,.26,y-x*.55);
+      float sunlight = 1.0-smoothstep(.58,.80,arrival);
+      color = data*mix(.37,.92,sunlight) + sunlight*lip*vec3(.62,.44,.24);
+      gl_Position = project(position);
+    }
+  `;
   const panelVertex = transform + `
     attribute vec2 data;
     varying vec2 uv;
@@ -503,7 +557,7 @@
     return triangles;
   }
 
-  function renderer(gl, surface) {
+  function renderer(gl, surface, reducedMotion) {
     const resources = [];
     function effect(v,f) {
       const p = program(gl,v,f);
@@ -518,12 +572,19 @@
       return { b, size: values.length };
     }
     const sky = effect(skyVertex,skyFragment), colors = effect(colorVertex,colorFragment), screen = effect(panelVertex,panelFragment);
+    const front = effect(skyVertex,frontFragment), dish = effect(frontDishVertex,colorFragment);
+    const frontArrival = gl.getUniformLocation(front.p,"arrival"), dishArrival = gl.getUniformLocation(dish.p,"arrival");
     const tint = gl.getUniformLocation(sky.p,"tint"), sector = gl.getUniformLocation(sky.p,"sector");
     const dotScale = gl.getUniformLocation(colors.p,"dotScale");
     const tints = [[.78,.64,.47],[.41,.68,.66],[.94,.46,.24]];
     const corners = [];
     for (const x of [-35,35]) for (const y of [-35,35]) for (const z of [-35,35]) corners.push([x,y,z]);
     const skyBox = buffer(faces.flatMap(face => quad.flatMap(i => corners[face[i]])));
+    const dustSheet = buffer(quad.flatMap(i => {
+      const x = i === 0 || i === 3 ? -1.8 : 1.8;
+      const y = .47+.12*x + (i<2 ? -.32 : .32);
+      return [24*x,24*y,-24];
+    }));
     const cabin = buffer(cockpitGeometry());
     const scenery = [buffer(wreckGeometry()),buffer(relayGeometry()),buffer(weatherStationGeometry())];
     function landmark(asset,geometry = unpackMesh) {
@@ -538,7 +599,6 @@
     const ferry = landmark(window.FerryMesh,ferryGeometry);
     const buoy = landmark(window.BuoyMesh);
     const buoyEye = new Float32Array(16);
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const stars = [];
     let seed = 1937;
     function random() { seed = (Math.imul(1664525,seed)+1013904223) >>> 0; return seed/4294967296; }
@@ -606,7 +666,7 @@
         gl.bindBuffer(gl.ARRAY_BUFFER,pointers.b);
         gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lines),gl.DYNAMIC_DRAW);
       },
-      draw(view, viewport, scene, encounterId, now) {
+      draw(view, viewport, scene, encounterId, now, storm) {
         const sectorIndex = scene === 1 || scene === 2 ? scene : 0;
         gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
         gl.disable(gl.DEPTH_TEST);
@@ -617,12 +677,23 @@
         use(colors,view);
         gl.uniform1f(dotScale,Math.max(1.8,viewport.width/550));
         mesh(glStars,6,gl.POINTS);
+        if (storm >= 0) {
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+          use(front,view);
+          gl.uniform1f(frontArrival,storm);
+          mesh(dustSheet,3,gl.TRIANGLES);
+          gl.disable(gl.BLEND);
+          use(dish,view);
+          gl.uniform1f(dishArrival,storm);
+        }
         gl.enable(gl.DEPTH_TEST);
         if (encounterId === "wake" && buoy) {
           drawBuoy(view,now);
         } else {
           mesh(encounterId === "lock" && ferry ? ferry : scenery[sectorIndex],6,gl.TRIANGLES);
         }
+        if (storm >= 0) use(colors,view);
         mesh(cabin,6,gl.TRIANGLES);
         use(screen,view);
         gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -697,7 +768,8 @@
       const surface = document.createElement("canvas");
       surface.width = width; surface.height = height;
       const panel = consolePanel(surface);
-      gpu = renderer(gl,surface);
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      gpu = renderer(gl,surface,reducedMotion);
       let model, modelKey = "", screenKey = "", hoverKey = "", dirty = true, refreshAt = 0;
       let wasGazeOnly = false, dwellKey = "", dwellStart = 0, lastGazeEnd = null, dwellLock = null;
       let lastControllerRoll = null;
@@ -792,7 +864,12 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
         gl.clearColor(0,0,0,1);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene,model.encounterId,now);
+        let storm = -1;
+        if (model.frontClock) {
+          const {start,duration} = model.frontClock;
+          storm = reducedMotion.matches ? 1 : Math.min(1,Math.max(0,(now-start)/duration));
+        }
+        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene,model.encounterId,now,storm);
       }
       session.requestAnimationFrame(frame);
     } catch (err) {

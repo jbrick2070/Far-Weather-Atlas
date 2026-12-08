@@ -18,8 +18,12 @@
   const images = ["assets/drift-wreck.webp", "assets/weather-array.webp", "assets/storm-horizon.webp"];
   const encounterArt = {
     wake: { wide: "assets/silent-buoy.webp", phone: "assets/silent-buoy-phone.webp" },
-    lock: { wide: "assets/ferry-rail.webp" }
+    lock: { wide: "assets/ferry-rail.webp" },
+    front: { wide: "assets/pressure-line.webp", phone: "assets/pressure-line-phone.webp",
+      approach: { wide: "assets/pressure-line-approach.webp", phone: "assets/pressure-line-approach-phone.webp" } }
   };
+  const frontDuration = 12000;
+  let frontStartedAt = null;
   const sectors = game.sectors;
   const encounterCount = sectors.reduce((count, sector) => count + sector.encounters.length, 0);
   const standby = game.create("pilot");
@@ -187,11 +191,20 @@
   function trace() {
     return `<div class="route-trace" aria-label="Flight path">${sectors.map((sector,i) => `<div class="${state.sector === i ? "current" : ""}">${icon(i < state.sector ? "check" : i === state.sector ? "ship" : "dot")}${number(i+1)} &nbsp; ${esc(sector.name)}${i === state.sector ? " · here" : ""}</div>`).join("")}</div>`;
   }
+  function artPicture(art,attributes = "") {
+    const phone = art.phone ? `<source media="(max-width: 600px)" srcset="${art.phone}">` : "";
+    return `<picture${attributes}>${phone}<img src="${art.wide}" alt=""></picture>`;
+  }
   function scene(eyebrow,title,body,{sector = state.sector, encounterId, progress = "", compact = false} = {}) {
     const art = encounterArt[encounterId];
-    const phone = art?.phone ? `<source media="(max-width: 600px)" srcset="${art.phone}">` : "";
-    const fallback = art ? ` data-fallback="${images[sector]}"` : "";
-    return `<section class="scene${compact ? " rescue-brief" : ""}"><picture class="scene-art"${fallback}>${phone}<img src="${art?.wide || images[sector]}" alt=""></picture>
+    const plate = art ? artPicture(art,` data-fallback="${images[sector]}"`) : artPicture({wide:images[sector]});
+    let approach = "";
+    if (art?.approach && frontStartedAt !== null) {
+      const age = performance.now()-frontStartedAt;
+      if (age < frontDuration) approach = artPicture(art.approach,
+        ` class="front-approach" style="animation-duration:${frontDuration}ms;animation-delay:-${age}ms"`);
+    }
+    return `<section class="scene${compact ? " rescue-brief" : ""}"><div class="scene-art">${plate}${approach}</div>
       <div class="scene-copy"><p class="eyebrow"><span>${esc(eyebrow)}</span>${progress ? `<span class="sr-only">. </span><span class="scene-progress">${esc(progress)}</span>` : ""}</p>
       <h1>${esc(title)}</h1><p class="prose">${esc(body)}</p></div></section>`;
   }
@@ -330,6 +343,12 @@
     musicButton.title = "Expedition music " + (music ? "on" : "off");
   }
   function render() {
+    const atFront = state && !ended() && state.phase !== "upgrade" && game.encounter(state).id === "front";
+    if (!atFront) frontStartedAt = null;
+    else if (frontStartedAt === null) {
+      // A restored roll has already met the front. Live rolls keep the approach clock.
+      frontStartedAt = performance.now() - (state.phase === "encounter" ? 0 : frontDuration);
+    }
     score?.select(state);
     screen.innerHTML = (place === "deck" ? deck() : place === "guide" ? guidePage() : logPage()) + footer();
     document.querySelectorAll(".main-nav button").forEach(b => {
@@ -399,6 +418,7 @@
     }
     const e = game.encounter(state);
     view.encounterId = e.id;
+    if (e.id === "front") view.frontClock = {start:frontStartedAt, duration:frontDuration};
     const sector = sectors[state.sector];
     const heading = `Sector ${state.sector+1} · ${sector.name} · Encounter ${state.node+1}/${sector.encounters.length}`;
     if (state.phase === "rescue") {
@@ -495,15 +515,20 @@
   let lastRollClick = null;
   screen.addEventListener("error",event => {
     const image = event.target, picture = image.parentElement;
-    if (image.tagName !== "IMG" || !picture?.dataset.fallback) return;
+    if (image.tagName !== "IMG" || picture?.tagName !== "PICTURE") return;
+    if (!picture.dataset.fallback && !picture.classList.contains("front-approach")) return;
     const phone = picture.querySelector("source");
     if (phone) {
       const triedPhone = image.currentSrc === new URL(phone.srcset,document.baseURI).href;
       phone.remove();
       if (triedPhone) return; // The browser will try the wide image next.
     }
-    image.src = picture.dataset.fallback;
-    delete picture.dataset.fallback;
+    if (picture.dataset.fallback) {
+      image.src = picture.dataset.fallback;
+      delete picture.dataset.fallback;
+    } else {
+      picture.remove(); // The settled weather is already visible underneath.
+    }
   },true);
   document.addEventListener("click",event => {
     const control = event.target.closest("[data-act]");
