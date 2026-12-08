@@ -36,4 +36,4 @@ Stay seated. Aim a controller ray at the cockpit panel and press select. With no
 npm test
 ```
 
-The engine tests cover skill pools, bonus dice, focus, resource loss, training, save restoration, and the win and loss paths.
+The tests cover skill pools, bonus dice, focus, resource loss, training, save restoration, both loss paths, and recovery when a headset session closes during startup.

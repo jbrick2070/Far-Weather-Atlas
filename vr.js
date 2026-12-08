@@ -188,6 +188,7 @@
     precision highp float;
     varying vec3 direction;
     uniform vec3 tint;
+    uniform int sector;
     float hash(vec3 p) {
       p = fract(p * .1031);
       p += dot(p, p.yzx + 33.33);
@@ -199,10 +200,29 @@
       return mix(mix(mix(hash(i),hash(i+e.xyy),f.x),mix(hash(i+e.yxy),hash(i+e.xxy),f.x),f.y),
                  mix(mix(hash(i+e.yyx),hash(i+e.xyx),f.x),mix(hash(i+e.yxx),hash(i+e.xxx),f.x),f.y),f.z);
     }
+    vec3 sectorWeather(vec3 d) {
+      if (sector == 0) {
+        float plane = (d.y + d.x*.25 - .47) * 16.0;
+        float dust = exp(-plane*plane) * noise(d*34.0) * (.35+noise(d*66.0));
+        return dust * vec3(.32,.29,.23);
+      }
+      if (sector == 1) {
+        float plane = d.y + d.x*.14 - .33;
+        float haze = exp(-24.0*plane*plane);
+        return haze * noise(d*15.0) * vec3(.055,.16,.17);
+      }
+      float turbulence = noise(d*15.0) + .45*noise(d*35.0);
+      float pressure = (d.y + d.x*.18 - .37) * 7.0 + turbulence*.92;
+      float bank = exp(-pressure*pressure) * (.12+.54*turbulence);
+      float seam = exp(-32.0*abs(pressure+.13)) * smoothstep(.52,.87,turbulence);
+      return bank*vec3(.37,.145,.065) + seam*vec3(.62,.35,.18);
+    }
     void main() {
       vec3 d = normalize(direction);
       float band = exp(-5.0*abs(d.y + d.x*.29 - .18));
       vec3 color = vec3(.012,.024,.034) + band * (.12+noise(d*8.0)) * vec3(.045,.05,.064);
+      float right = smoothstep(-.24,.23,d.x) * smoothstep(0.0,.55,-d.z);
+      if (right > 0.0) color += right * sectorWeather(d);
       vec3 center = normalize(vec3(-.56,.51,-1.0)) * 5.6;
       float along = dot(d,center);
       float miss2 = dot(center,center)-along*along;
@@ -255,9 +275,8 @@
   const faces = [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[1,5,7,3],[0,2,6,4]];
   const quad = [0,1,2,0,2,3];
 
-  function cockpitGeometry() {
-    const triangles = [];
-    function beam(a,b,w,h,color) {
+  function beamGeometry(triangles) {
+    return function beam(a,b,w,h,color) {
       const forward = normalize(sub(b,a));
       const perp = normalize(cross(forward, Math.abs(forward[1]) > .95 ? [1,0,0] : [0,1,0]));
       const up = cross(perp,forward);
@@ -268,7 +287,38 @@
         const shade = scale(color,[.75,.72,.84,1.13,1.0,.65][i]);
         for (const j of quad) triangles.push(...corners[indices[j]],...shade);
       });
+    };
+  }
+
+  function relayGeometry() {
+    const triangles = [], beam = beamGeometry(triangles);
+    // Place the relay above the console's upper beam at the seated viewpoint.
+    const anchor = [3.34,3.63,-8.7];
+    const silver = [.28,.42,.41], dark = [.12,.24,.25], amber = [.72,.48,.24];
+    const point = (x,y) => add(anchor,[x,y+x*.19,-x*.21]);
+    function build(a,b,w,h,color) {
+      beam(point(...a),point(...b),w,h,color);
     }
+    build([-1.25,0],[1.30,0],.18,.20,silver);
+    build([-.25,0],[.27,0],.45,.42,dark);
+    build([0,0],[0,.86],.05,.055,silver);
+    build([-.31,.54],[.31,.54],.03,.04,silver);
+    build([0,.84],[0,.93],.06,.06,amber);
+    for (const side of [-1,1]) {
+      build([side*.34,.05],[side*.66,.41],.08,.07,silver);
+      for (let i=0;i<6;i++) {
+        const x = side*(.68+i*.14);
+        build([x,.25],[x,.73],.12,.055,dark);
+      }
+      build([side*.61,.22],[side*1.45,.22],.035,.035,silver);
+      build([side*.61,.74],[side*1.45,.74],.035,.035,silver);
+      build([side*1.43,.22],[side*1.51,.24],.055,.055,amber);
+    }
+    return triangles;
+  }
+
+  function cockpitGeometry() {
+    const triangles = [], beam = beamGeometry(triangles);
     const metal = [.14,.18,.19], frame = [.20,.25,.25], copper = [.67,.37,.16];
     for (const sign of [-1,1]) {
       const post = [sign*1.72,-.92,-2.45];
@@ -314,12 +364,14 @@
       return { b, size: values.length };
     }
     const sky = effect(skyVertex,skyFragment), colors = effect(colorVertex,colorFragment), screen = effect(panelVertex,panelFragment);
-    const tint = gl.getUniformLocation(sky.p,"tint"), dotScale = gl.getUniformLocation(colors.p,"dotScale");
-    const tints = [[.89,.45,.24],[.35,.65,.69],[.69,.52,.77]];
+    const tint = gl.getUniformLocation(sky.p,"tint"), sector = gl.getUniformLocation(sky.p,"sector");
+    const dotScale = gl.getUniformLocation(colors.p,"dotScale");
+    const tints = [[.78,.64,.47],[.63,.59,.46],[.94,.46,.24]];
     const corners = [];
     for (const x of [-35,35]) for (const y of [-35,35]) for (const z of [-35,35]) corners.push([x,y,z]);
     const skyBox = buffer(faces.flatMap(face => quad.flatMap(i => corners[face[i]])));
     const cabin = buffer(cockpitGeometry());
+    const relay = buffer(relayGeometry());
     const stars = [];
     let seed = 1937;
     function random() { seed = (Math.imul(1664525,seed)+1013904223) >>> 0; return seed/4294967296; }
@@ -372,15 +424,18 @@
         gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lines),gl.DYNAMIC_DRAW);
       },
       draw(view, viewport, scene) {
+        const sectorIndex = scene === 1 || scene === 2 ? scene : 0;
         gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
         gl.disable(gl.DEPTH_TEST);
         use(sky,view);
-        gl.uniform3fv(tint,tints[scene] || tints[0]);
+        gl.uniform3fv(tint,tints[sectorIndex]);
+        gl.uniform1i(sector,sectorIndex);
         mesh(skyBox,3,gl.TRIANGLES);
         use(colors,view);
         gl.uniform1f(dotScale,Math.max(1.8,viewport.width/550));
         mesh(glStars,6,gl.POINTS);
         gl.enable(gl.DEPTH_TEST);
+        if (sectorIndex === 1) mesh(relay,6,gl.TRIANGLES);
         mesh(cabin,6,gl.TRIANGLES);
         use(screen,view);
         gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -424,6 +479,9 @@
     if (!navigator.xr || !window.isSecureContext) throw Error("Open the game over HTTPS or localhost in a WebXR browser.");
     active = true;
     let session, gpu, canvas, disposed = false;
+    function interrupted() {
+      return new DOMException("The headset session ended during setup.","AbortError");
+    }
     function cleanup() {
       if (disposed) return;
       disposed = true;
@@ -442,9 +500,11 @@
       if (!gl) throw Error("The flight deck needs WebGL.");
       canvas.addEventListener("webglcontextlost",() => { if (!disposed) session.end().catch(() => {}); });
       await gl.makeXRCompatible();
+      if (disposed) throw interrupted();
       const layer = new XRWebGLLayer(session,gl,{ alpha:false, depth:true });
       session.updateRenderState({ baseLayer:layer, depthNear:.04, depthFar:90 });
       const tracking = await session.requestReferenceSpace("local");
+      if (disposed) throw interrupted();
       let space = null;
       tracking.addEventListener("reset",() => { space = null; });
       const surface = document.createElement("canvas");
@@ -539,11 +599,15 @@
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene);
       }
-      if (disposed) throw new DOMException("The headset session ended during setup.","AbortError");
       session.requestAnimationFrame(frame);
     } catch (err) {
-      if (session && !disposed) { try { await session.end(); } catch {} }
+      let endedDuringSetup = disposed;
+      if (session && !disposed) {
+        try { await session.end(); }
+        catch (endError) { endedDuringSetup = endError.name === "InvalidStateError"; }
+      }
       cleanup();
+      if (endedDuringSetup && err.name !== "AbortError") throw interrupted();
       throw err;
     }
   }
