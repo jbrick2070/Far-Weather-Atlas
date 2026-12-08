@@ -125,6 +125,9 @@
 
   function persist(newState, newExpedition = false) {
     state = newState;
+    if (state.phase === "result" && state.last.success && state.hull > 0 && game.encounter(state).id === "broadcast") {
+      score?.markVictory?.(state.last);
+    }
     if (newExpedition) score?.select(state,true);
     const key = campaignKeys[state.version];
     if (damagedKey && !newExpedition) return;

@@ -1,13 +1,14 @@
 (() => {
   "use strict";
 
-  // Each recording belongs to one sector and plays once per visit.
   const tracks = new Map([
     [0, "assets/three-note-phrase.mp3"],
-    [1, "assets/the-relay-answers.mp3"]
+    [1, "assets/the-relay-answers.mp3"],
+    ["victory", "assets/a-familiar-voice.mp3"]
   ]);
   const players = new Map();
   let current = null, enabled = false, interacted = false;
+  let victoryResult = null;
 
   function update(player) {
     if (!player || !player.media.src || player.attempt || player.failed || player.finished ||
@@ -19,10 +20,10 @@
     }).finally(() => { if (player.attempt === attempt) player.attempt = null; });
   }
 
-  for (const [sector, path] of tracks) {
+  for (const [cue, path] of tracks) {
     const media = new Audio();
     const player = { media, finished:false, attempt:null, failed:false, fade:0 };
-    players.set(sector,player);
+    players.set(cue,player);
     media.preload = "auto";
     media.addEventListener("ended",() => { player.finished = true; });
     media.addEventListener("error",() => { player.failed = true; });
@@ -72,9 +73,15 @@
   }
 
   window.ExpeditionMusic = {
+    markVictory(result) {
+      // A local roll and its debrief share this object. Reloaded and remote saves get new objects.
+      victoryResult = result;
+    },
     select(state, restart = false) {
+      if (restart || state?.last !== victoryResult) victoryResult = null;
       const active = state && ["encounter","rescue","result"].includes(state.phase);
-      const next = active ? players.get(state.sector) || null : null;
+      const cue = victoryResult ? "victory" : active ? state.sector : null;
+      const next = players.get(cue) || null;
       if (restart || current !== next) {
         if (current && current !== next) stop(current,!restart);
         current = next;

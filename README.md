@@ -8,9 +8,9 @@ A solo science-fiction dice game. Fly a salvage skiff across the Cinder Reach to
 
 For offline play, download and extract the repository, then open **index.html** in a modern desktop browser. All game code, illustrations, and audio run locally.
 
-Select **Music** in the header or the seated cockpit to hear *Three-Note Phrase* in the Salt Verge and *The Relay Answers* (Take 2) in the Choir Belt. Each recording plays once per sector visit. You can pause and resume the music independently of the console sound effects.
+Select **Music** in the header or the seated cockpit to hear *Three-Note Phrase* in the Salt Verge and *The Relay Answers* (Take 2) in the Choir Belt. Each sector recording plays once per visit. When your final warning gets through, *A Familiar Voice* begins on the winning roll and continues into the debrief. You can pause and resume the music independently of the console sound effects.
 
-The MIT license applies to the game code. Both recordings are included for playback with Far Weather Atlas.
+The MIT license applies to the game code. The recordings are included for playback with Far Weather Atlas.
 
 For a stable local address and headset support, run the following from the repository with Node.js 18 or newer.
 

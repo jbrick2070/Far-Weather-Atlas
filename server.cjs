@@ -25,6 +25,7 @@ const releaseFiles = new Set([
   "assets/pressure-line-approach-phone.webp",
   "assets/three-note-phrase.mp3",
   "assets/the-relay-answers.mp3",
+  "assets/a-familiar-voice.mp3",
   "assets/drift-wreck.webp",
   "assets/weather-array.webp",
   "assets/storm-horizon.webp",
