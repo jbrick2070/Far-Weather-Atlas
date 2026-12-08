@@ -2,7 +2,10 @@
   "use strict";
 
   // Each recording belongs to one sector and plays once per visit.
-  const tracks = new Map([[0, "assets/three-note-phrase.mp3"]]);
+  const tracks = new Map([
+    [0, "assets/three-note-phrase.mp3"],
+    [1, "assets/the-relay-answers.mp3"]
+  ]);
   const players = new Map();
   let current = null, enabled = false, interacted = false;
 
