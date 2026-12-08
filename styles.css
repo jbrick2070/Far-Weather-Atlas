@@ -151,6 +151,11 @@ dialog::backdrop { background: #080b0bd9; }
 }
 @media (prefers-reduced-motion: reduce) { .front-approach { display: none; } }
 .scene-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,var(--surface),transparent 23%); }
+.victory-atlas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.victory-scene .scene-art::after { display: none; }
+@media (max-width: 600px) {
+  .victory-scene .scene-art { height: clamp(128px,38vw,190px); }
+}
 .scene .eyebrow { margin-bottom: 12px; display: block; line-height: 1.5; }
 .scene .eyebrow::before { display: inline-block; width: 16px; margin-right: 8px; vertical-align: .25em; }
 .scene-progress { display: inline-block; margin-left: 9px; padding-left: 9px; border-left: 1px solid #54605a; color: var(--muted); }

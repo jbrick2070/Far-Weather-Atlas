@@ -5,6 +5,7 @@
   const width = 1536;
   const height = 1024;
   const desk = { width: 2.10, height: 1.40, y: -0.12, z: -1.65 };
+  const atlasPlate = { x:48, y:462, w:1440, h:386 };
   const ink = { field: "#10171a", card: "#192226", line: "#455052", text: "#f4f1e6", soft: "#c7d1cc", amber: "#efac73" };
   let active = false;
 
@@ -14,6 +15,10 @@
     } catch {
       return false;
     }
+  }
+
+  function hasAtlas(view) {
+    return Boolean(view.atlas?.map && typeof window.VictoryAtlas?.draw === "function");
   }
 
   // A paper-like console is rasterized only when its content or hover state changes.
@@ -46,7 +51,7 @@
       buttons.push({ key, x, y, w, h, run });
     }
 
-    function draw(view, hovered, gazeOnly, activate, leave) {
+    function draw(view, hovered, gazeOnly, activate, leave, atlas) {
       buttons = [];
       rect(0, 0, width, height, ink.field);
       rect(0, 0, width, 6, ink.amber);
@@ -75,30 +80,33 @@
       font(26, "monospace", 600);
       text(String(view.eyebrow || "Flight deck"), left, 143, ink.amber);
       text("Flight controls", right, 143, ink.amber);
-      font(60, "sans-serif", 650);
+      font(atlas ? 46 : 60, "sans-serif", 650);
       const headings = lines(view.title || "Flight deck", leftWidth);
-      headings.forEach((s, i) => text(s, left, 194 + i * 65, ink.text));
-      const bodyTop = 215 + headings.length * 65;
+      const headingStep = atlas ? 51 : 65;
+      headings.forEach((s, i) => text(s, left, 194 + i * headingStep, ink.text));
+      const bodyTop = (atlas ? 202 : 215) + headings.length * headingStep;
 
       // Multi-line telemetry and variable-height cards share a stable bottom margin.
       font(27, "monospace", 600);
       const stats = (view.stats || []).filter(Boolean).join("    /    ");
       const statLines = stats ? lines(stats, width - 2 * left) : [];
       const footerTop = 942 - statLines.length * 40;
-      const navigationTop = footerTop - 73;
+      const navigationTop = atlas ? atlasPlate.y - 65 : footerTop - 73;
       rect(left, footerTop, width - 2 * left, 2, ink.line);
       statLines.forEach((s, i) => text(s, left, footerTop + 20 + 40 * i, ink.text));
       font(25, "sans-serif");
       text(gazeOnly ? "Hold your gaze on a control to select it." : "Aim at a control and select it.", left, 967, ink.soft);
-      rect(762, 146, 2, footerTop - 166, ink.line);
+      rect(762, 146, 2, (atlas ? atlasPlate.y : footerTop) - 166, ink.line);
 
-      font(33);
+      font(atlas ? 30 : 33);
       const copy = lines(view.body || "", leftWidth);
-      const maxLines = Math.max(1, Math.floor((navigationTop - bodyTop - 10) / 42));
+      const bodyStep = atlas ? 36 : 42;
+      const copyFits = atlas && bodyTop + copy.length * bodyStep < atlasPlate.y - 12;
+      const maxLines = copyFits ? copy.length : Math.max(1, Math.floor((navigationTop - bodyTop - 10) / bodyStep));
       const pages = Math.max(1, Math.ceil(copy.length / maxLines));
       bodyPage = Math.min(bodyPage, pages - 1);
       copy.slice(bodyPage * maxLines, (bodyPage + 1) * maxLines)
-        .forEach((s, i) => text(s, left, bodyTop + i * 42, ink.soft));
+        .forEach((s, i) => text(s, left, bodyTop + i * bodyStep, ink.soft));
 
       function pageButtons(prefix, x, w, page, count, jump) {
         if (count <= 1) return;
@@ -591,6 +599,7 @@
     }
     function buffer(values, dynamic=false) {
       const b = gl.createBuffer();
+      if (!b) throw Error("Could not allocate a cockpit mesh.");
       resources.push(() => gl.deleteBuffer(b));
       gl.bindBuffer(gl.ARRAY_BUFFER,b);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
@@ -637,19 +646,59 @@
       stars.push(...scale(d,24+random()*5),intensity,intensity*(.89+.11*warm),intensity*(1.05-.23*warm));
     }
     const glStars = buffer(stars);
-    const panelCorners = [[-1,1,0,0],[1,1,1,0],[1,-1,1,1],[-1,-1,0,1]];
-    const panel = buffer(quad.flatMap(i => {
-      const [x,y,u,v] = panelCorners[i];
-      return [x*desk.width/2,desk.y+y*desk.height/2,desk.z,u,v];
-    }));
+    function deskPlate(x,y,w,h,offset = 0) {
+      const corners = [[0,0],[1,0],[1,1],[0,1]];
+      return buffer(quad.flatMap(i => {
+        const [u,v] = corners[i];
+        return [((x+u*w)/width-.5)*desk.width, desk.y+(.5-(y+v*h)/height)*desk.height, desk.z+offset,u,v];
+      }));
+    }
+    function surfaceTexture() {
+      const id = gl.createTexture();
+      if (!id) throw Error("Could not allocate a cockpit texture.");
+      resources.push(() => gl.deleteTexture(id));
+      gl.bindTexture(gl.TEXTURE_2D,id);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      return id;
+    }
+    const panel = deskPlate(0,0,width,height);
     const pointers = buffer([],true);
-    const texture = gl.createTexture();
-    resources.push(() => gl.deleteTexture(texture));
-    gl.bindTexture(gl.TEXTURE_2D,texture);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    const texture = surfaceTexture();
+    let atlas = null;
+
+    function paintAtlas(view,now) {
+      const atlasDuration = window.VictoryAtlas.duration;
+      const elapsed = reducedMotion.matches || !Number.isFinite(view.start)
+        ? atlasDuration : Math.max(0,Math.min(atlasDuration,now-view.start));
+      // Cap just the map at 15 fps. The console, controls and head tracking
+      // keep their existing cadence. Both eyes reuse this one uploaded image.
+      const step = elapsed === atlasDuration ? atlasDuration : Math.floor(elapsed*15/1000)*1000/15;
+      if (atlas && atlas.map === view.map && atlas.step === step) return;
+      if (!atlas) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1024;
+        canvas.height = Math.round(canvas.width*atlasPlate.h/atlasPlate.w);
+        const ctx = canvas.getContext("2d",{alpha:false});
+        if (!ctx) throw Error("Could not open the atlas drawing surface.");
+        const {x,y,w,h} = atlasPlate;
+        atlas = { canvas, ctx, image:surfaceTexture(), quad:deskPlate(x,y,w,h,.002), map:null, step:-1 };
+      }
+      atlas.ctx.save();
+      window.VictoryAtlas.draw(atlas.ctx,view.map,step,0,0,atlas.canvas.width,atlas.canvas.height);
+      atlas.ctx.restore();
+      gl.bindTexture(gl.TEXTURE_2D,atlas.image);
+      if (atlas.map === null) {
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,atlas.canvas);
+        if (gl.getError() !== gl.NO_ERROR) throw Error("Could not upload the atlas texture.");
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGB,gl.UNSIGNED_BYTE,atlas.canvas);
+      }
+      atlas.map = view.map;
+      atlas.step = step;
+    }
 
     function use(effect,view) {
       gl.useProgram(effect.p);
@@ -683,6 +732,7 @@
       gl.uniformMatrix4fv(colors.eye,false,eye);
     }
     return {
+      paintAtlas,
       upload() {
         gl.bindTexture(gl.TEXTURE_2D,texture);
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,surface);
@@ -692,7 +742,7 @@
         gl.bindBuffer(gl.ARRAY_BUFFER,pointers.b);
         gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lines),gl.DYNAMIC_DRAW);
       },
-      draw(view, viewport, scene, encounterId, now, storm) {
+      draw(view, viewport, scene, encounterId, now, storm, showAtlas) {
         const sectorIndex = scene === 1 || scene === 2 ? scene : 0;
         gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
         gl.disable(gl.DEPTH_TEST);
@@ -726,6 +776,10 @@
         use(screen,view);
         gl.bindTexture(gl.TEXTURE_2D,texture);
         mesh(panel,5,gl.TRIANGLES);
+        if (showAtlas) {
+          gl.bindTexture(gl.TEXTURE_2D,atlas.image);
+          mesh(atlas.quad,5,gl.TRIANGLES);
+        }
         use(colors,view);
         mesh(pointers,6,gl.LINES);
       },
@@ -799,6 +853,7 @@
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
       gpu = renderer(gl,surface,reducedMotion);
       let model, modelKey = "", screenKey = "", hoverKey = "", dirty = true, refreshAt = 0;
+      let showAtlas = false, atlasUnavailable = false;
       let wasGazeOnly = false, dwellKey = "", dwellStart = 0, lastGazeEnd = null, dwellLock = null;
       let lastControllerRoll = null;
       const leave = () => { session.end().catch(() => {}); };
@@ -850,11 +905,24 @@
         const pose = frameState.getViewerPose(space);
         if (!pose) return;
         if (now >= refreshAt) { sync(); refreshAt = now+300; }
+        let atlasReady = hasAtlas(model) && !atlasUnavailable;
+        if (atlasReady) {
+          try {
+            gpu.paintAtlas(model.atlas,now);
+          } catch (error) {
+            // Art is optional. Restore the full text console and its original
+            // hit regions if this session cannot paint or allocate the plate.
+            console.warn("The victory chart is unavailable in this headset session.",error);
+            atlasUnavailable = true;
+            atlasReady = false;
+          }
+        }
+        if (atlasReady !== showAtlas) { showAtlas = atlasReady; dirty = true; }
         const gazeOnly = session.inputSources.length === 0;
         const reflow = dirty;
         if (reflow) {
           // Rebuild hit regions before reading rays against the new controls.
-          panel.draw(model,new Set(),gazeOnly,activate,leave);
+          panel.draw(model,new Set(),gazeOnly,activate,leave,showAtlas);
           if (dwellLock) {
             const [x,y] = dwellLock.end;
             dwellLock.key = panel.hit((.5+x/desk.width)*width,(.5-(y-desk.y)/desk.height)*height)?.key || "";
@@ -870,7 +938,7 @@
         const keys = [...hovered].sort().join(",");
         if (reflow || keys !== hoverKey || gazeOnly !== wasGazeOnly) {
           hoverKey = keys; wasGazeOnly = gazeOnly; dirty = false;
-          if (!reflow || hovered.size) panel.draw(model,hovered,gazeOnly,activate,leave);
+          if (!reflow || hovered.size) panel.draw(model,hovered,gazeOnly,activate,leave,showAtlas);
           gpu.upload();
         }
         let dwell = 0;
@@ -897,7 +965,7 @@
           const {start,duration} = model.frontClock;
           storm = reducedMotion.matches ? 1 : Math.min(1,Math.max(0,(now-start)/duration));
         }
-        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene,model.encounterId,now,storm);
+        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene,model.encounterId,now,storm,showAtlas);
       }
       session.requestAnimationFrame(frame);
     } catch (err) {

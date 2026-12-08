@@ -11,6 +11,10 @@
   const soundKey = "fallow-signal.sound.v1";
   const musicKey = "far-weather-atlas.music.v1";
   const score = window.ExpeditionMusic;
+  const atlasArt = window.VictoryAtlas;
+  let atlas = null;
+  let atlasLog = null;
+  let releaseAtlasCanvas;
   if (typeof game?.roll !== "function") {
     screen.textContent = "The campaign could not load. Reload the game or extract the complete download and open index.html again.";
     return;
@@ -123,9 +127,17 @@
     return changed;
   }
 
+  function delivered(s) {
+    return s?.phase === "won" || (s?.phase === "result" && s.hull > 0 && s.last.success && game.encounter(s).id === "broadcast");
+  }
+  function setAtlas(log,start) {
+    atlasLog = log;
+    atlas = log && atlasArt ? {map:atlasArt.create(log),start} : null;
+  }
   function persist(newState, newExpedition = false) {
     state = newState;
-    if (state.phase === "result" && state.last.success && state.hull > 0 && game.encounter(state).id === "broadcast") {
+    if (state.phase === "result" && delivered(state)) {
+      setAtlas(state.log,performance.now());
       score?.markVictory?.(state.last);
     }
     if (newExpedition) score?.select(state,true);
@@ -198,7 +210,7 @@
     const phone = art.phone ? `<source media="(max-width: 600px)" srcset="${art.phone}">` : "";
     return `<picture${attributes}>${phone}<img src="${art.wide}" alt=""></picture>`;
   }
-  function scene(eyebrow,title,body,{sector = state.sector, encounterId, progress = "", compact = false} = {}) {
+  function scene(eyebrow,title,body,{sector = state.sector, encounterId, progress = "", compact = false, showAtlas = false} = {}) {
     const art = encounterArt[encounterId];
     const plate = art ? artPicture(art,` data-fallback="${images[sector]}"`) : artPicture({wide:images[sector]});
     let approach = "";
@@ -207,7 +219,8 @@
       if (age < frontDuration) approach = artPicture(art.approach,
         ` class="front-approach" style="animation-duration:${frontDuration}ms;animation-delay:-${age}ms"`);
     }
-    return `<section class="scene${compact ? " rescue-brief" : ""}"><div class="scene-art">${plate}${approach}</div>
+    const chart = showAtlas ? '<canvas class="victory-atlas" role="img" aria-label="Your flight log traces the skiff’s route to the Last Window. The warning spreads outward and the shelters answer."></canvas>' : "";
+    return `<section class="scene${compact ? " rescue-brief" : ""}${showAtlas ? " victory-scene" : ""}"><div class="scene-art">${plate}${approach}${chart}</div>
       <div class="scene-copy"><p class="eyebrow"><span>${esc(eyebrow)}</span>${progress ? `<span class="sr-only">. </span><span class="scene-progress">${esc(progress)}</span>` : ""}</p>
       <h1>${esc(title)}</h1><p class="prose">${esc(body)}</p></div></section>`;
   }
@@ -293,7 +306,7 @@
     const victory = state.phase === "won";
     const heading = victory ? "The warning got through." : state.hull === 0 ? "The skiff falls silent." : "The window closed.";
     const body = state.hull === 0 ? "The last hull plate gives way. Your route and the choices that brought you here are preserved in the flight log." : state.last.text;
-    return scene("Expedition debrief · " + (victory ? "Mission complete" : "Mission lost"),heading,body) +
+    return scene("Expedition debrief · " + (victory ? "Mission complete" : "Mission lost"),heading,body,{showAtlas:Boolean(atlas)}) +
       `<div class="scene-layout"><div class="page-panel"><h2 class="section-title">Expedition summary</h2><p class="prose" style="margin-top:10px">${state.log.length} of ${encounterCount} encounters flown · ${state.log.filter(l=>l.success).length} checks passed · ${labelSkill(state.specialty)} specialty</p>
       <div class="ending-actions">${button("log","Read flight log","secondary","log")}${button("launch","Fly again","primary","arrow")}</div></div>${telemetry()}</div>`;
   }
@@ -309,7 +322,9 @@
     else action = actionPhase();
     const currentSector = sectors[state.sector];
     let brief;
-    if (crossing) {
+    if (atlas) {
+      brief = scene(item.name,"The warning got through.","Your warning reaches the shelter chain. Replies arrive from farther out.",{showAtlas:true});
+    } else if (crossing) {
       const {sector,body} = crossingBrief();
       brief = scene("Sector crossing","Train for the next sector",body,{sector});
     } else {
@@ -345,7 +360,41 @@
     musicButton.setAttribute("aria-pressed",String(music));
     musicButton.title = "Expedition music " + (music ? "on" : "off");
   }
+  function mountAtlasCanvas() {
+    releaseAtlasCanvas?.();
+    releaseAtlasCanvas = null;
+    const canvas = screen.querySelector(".victory-atlas");
+    const ctx = canvas?.getContext("2d");
+    if (!ctx || !atlas) return;
+    const chart = atlas;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame;
+    function paint() {
+      cancelAnimationFrame(frame);
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      const density = Math.min(window.devicePixelRatio || 1,2);
+      const pw = Math.round(w*density), ph = Math.round(h*density);
+      if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+      ctx.setTransform(pw/w,0,0,ph/h,0,0);
+      if (motion.matches) chart.start = null;
+      const elapsed = chart.start === null ? atlasArt.duration : Math.min(atlasArt.duration,performance.now()-chart.start);
+      atlasArt.draw(ctx,chart.map,elapsed,0,0,w,h);
+      if (elapsed < atlasArt.duration) frame = requestAnimationFrame(paint);
+    }
+    const observer = new ResizeObserver(paint);
+    observer.observe(canvas);
+    motion.addEventListener("change",paint);
+    releaseAtlasCanvas = () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      motion.removeEventListener("change",paint);
+    };
+    paint();
+  }
   function render() {
+    const log = delivered(state) ? state.log : null;
+    if (log !== atlasLog) setAtlas(log,null);
     const atFront = state && !ended() && state.phase !== "upgrade" && game.encounter(state).id === "front";
     if (!atFront) frontStartedAt = null;
     else if (frontStartedAt === null) {
@@ -354,6 +403,7 @@
     }
     score?.select(state);
     screen.innerHTML = (place === "deck" ? deck() : place === "guide" ? guidePage() : logPage()) + footer();
+    mountAtlasCanvas();
     document.querySelectorAll(".main-nav button").forEach(b => {
       if (b.dataset.act === place) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
     });
@@ -414,7 +464,16 @@
       return {...view,eyebrow:"Prepare for launch",title:"Choose your specialty",body:"Your specialty starts with three dice. Your other skills start with two.",actions:[...game.specialties.map(r=>act("crew-"+r.id,r.name,r.description)),act("close","Back")]};
     }
     if (!state) return {...view,body:damagedKey ? `${view.body} ${saveStatus}` : view.body,actions:[act("launch","Launch expedition")]};
-    if (ended()) return {...view,eyebrow:"Expedition debrief",title:state.phase === "won" ? "Warning delivered" : "Mission lost",body:state.hull === 0 ? "Your skiff lost its last hull plate." : state.last.text,actions:[act("launch","Fly again")]};
+    if (state.phase === "won" && place === "log") {
+      const entries = state.log.map(e => `${e.encounterName} · ${e.label}. ${e.success ? "Passed" : "Missed"} (${e.total}/${e.target}).`);
+      return {...view,eyebrow:"Expedition record",title:"Flight log",body:entries.join("\n"),actions:[act("deck","Return to debrief")]};
+    }
+    if (atlas) view.atlas = atlas;
+    if (ended()) {
+      const victory = state.phase === "won";
+      const actions = victory ? [act("log","Read flight log"),act("launch","Fly again")] : [act("launch","Fly again")];
+      return {...view,eyebrow:"Expedition debrief",title:victory ? "Warning delivered" : "Mission lost",body:state.hull === 0 ? "Your skiff lost its last hull plate." : state.last.text,actions};
+    }
     if (state.phase === "upgrade") {
       const {sector,body} = crossingBrief();
       return {...view,scene:sector,eyebrow:"Sector crossing",title:"Train one skill",body,actions:game.specialties.map(r=>act("train-"+r.id,r.name,`${state.skills[r.id]} dice → ${state.skills[r.id]+1} dice`))};
