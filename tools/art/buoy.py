@@ -55,10 +55,10 @@ def material(name, color, metal=.35, rough=.55, salt=False, emission=0):
         ramp = nodes.new("ShaderNodeValToRGB")
         ramp.color_ramp.elements[0].position = .27
         ramp.color_ramp.elements[0].color = (*linear((72,60,40)), 1)
-        ramp.color_ramp.elements.new(.32).color = (*linear((128,110,77)), 1)
-        ramp.color_ramp.elements.new(.37).color = mat.diffuse_color
         ramp.color_ramp.elements[1].position = .76
         ramp.color_ramp.elements[1].color = (*linear(tuple(round(.72*v+63) for v in color)), 1)
+        ramp.color_ramp.elements.new(.32).color = (*linear((128,110,77)), 1)
+        ramp.color_ramp.elements.new(.37).color = mat.diffuse_color
         links.new(grains.outputs["Fac"], ramp.inputs[0])
         links.new(ramp.outputs[0], surf.inputs["Base Color"])
         grit = nodes.new("ShaderNodeTexNoise")
@@ -284,6 +284,21 @@ front_plate("Filter perimeter",.12,-.035,1.00,.88,.07,-.16,-1.35,.038,rededge,ra
 front_plate("Improvised red filter",.12,-.035,.945,.827,.046,-.16,-1.366,.012,red,raised=.058)
 front_plate("Upper diagonal tape",.45,.345,.47,.165,.018,-.54,-1.385,.029,tape)
 front_plate("Lower diagonal tape",-.295,-.318,.69,.178,.023,-.54,-1.386,.030,tape)
+
+def tape_fold(center, edge, length, half_width, near_y):
+    """Fold the loose end from the raised gel down onto the retainer."""
+    verts=[]
+    direction=math.copysign(1,edge)
+    for along,depth in ((edge-direction*.026,near_y),(edge,near_y),
+                        (edge+direction*(length-.035),-1.284),(edge+direction*length,-1.268)):
+        for across in (-half_width,half_width):
+            verts.append((center[0]+along*math.cos(-.54)-across*math.sin(-.54),
+                          depth,center[1]+along*math.sin(-.54)+across*math.cos(-.54)))
+    faces=[(0,2,3,1),(2,4,5,3),(4,6,7,5)]
+    mesh("Tape folded onto bezel",verts,faces if direction>0 else [face[::-1] for face in faces],tape)
+
+tape_fold((.45,.345),.235,.125,.081,-1.386)
+tape_fold((-.295,-.318),-.345,.182,.087,-1.387)
 for x,z in ((.46,.34),(-.295,-.318)):
     for j in range(3):
         front_plate("Frayed tape fibers",x-.068+j*.048,z,.008,.11,.002,-.54,-1.387,.002,lightmetal,False)
