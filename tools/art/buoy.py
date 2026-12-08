@@ -2,6 +2,7 @@
 
 blender -b --factory-startup -t 6 --python-exit-code 1 -P tools/art/buoy.py
 Add -- --preview to render only into kibitz-runs/art-preview.
+Add -- --mesh-only to update just the offline headset mesh without rendering.
 """
 
 import base64
@@ -19,6 +20,9 @@ from mathutils import Matrix, Vector
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "assets"
 PREVIEW = "--preview" in sys.argv
+MESH_ONLY = "--mesh-only" in sys.argv
+if PREVIEW and MESH_ONLY:
+    raise ValueError("Choose one of --preview or --mesh-only.")
 rng = random.Random(6081)
 TAU = math.tau
 bpy.ops.object.select_all(action="SELECT")
@@ -258,9 +262,9 @@ for y in (-.36,-.24,-.12,0):
 disc("Backing gasket",-1.165,.79,.10,rubber)
 revolved("Bezel shoulders",[(-1.285,.65),(-1.271,.76),(-1.224,.81),(-1.145,.79)],blue)
 revolved("Bright retaining lip",[(-1.29,.665),(-1.283,.735),(-1.253,.751)],lightmetal)
-disc("Signal glass",-1.314,.666,.055,glass)
-for i,r in enumerate((.27,.38,.49,.585,.638)):
-    revolved("Molded optical ridge",[(-1.317,r-.013),(-1.331,r),(-1.317,r+.012)],lensline,48,lod=i==3)
+lamp_disc=disc("Signal glass",-1.314,.666,.055,glass)
+for r in (.27,.38,.49,.585,.638):
+    revolved("Molded optical ridge",[(-1.317,r-.013),(-1.331,r),(-1.317,r+.012)],lensline,48,lod=False)
 for i in range(8):
     a = TAU*(i+.5)/8
     x,z = .746*math.cos(a),.746*math.sin(a)
@@ -281,7 +285,7 @@ def front_plate(name, cx,cz,w,h,cut,roll, y,depth,mat,lod=True,raised=0):
 
 
 front_plate("Filter perimeter",.12,-.035,1.00,.88,.07,-.16,-1.35,.038,rededge,raised=.058)
-front_plate("Improvised red filter",.12,-.035,.945,.827,.046,-.16,-1.366,.012,red,raised=.058)
+gel_plate=front_plate("Improvised red filter",.12,-.035,.945,.827,.046,-.16,-1.366,.012,red,raised=.058)
 front_plate("Upper diagonal tape",.45,.345,.47,.165,.018,-.54,-1.385,.029,tape)
 front_plate("Lower diagonal tape",-.295,-.318,.69,.178,.023,-.54,-1.386,.030,tape)
 
@@ -357,28 +361,149 @@ def projected(p):
     return Vector((p.dot(right),p.dot(up),p.dot(forward)))
 
 
+def clip_halfplane(points, normal, threshold):
+    """Clip a convex XZ polygon, keeping the side normal · point >= threshold."""
+    if not points:
+        return []
+    output=[]
+    previous=points[-1]
+    before=normal.dot(previous)-threshold
+    for current in points:
+        after=normal.dot(current)-threshold
+        if (before>=0) != (after>=0):
+            output.append(previous.lerp(current,before/(before-after)))
+        if after>=0:
+            output.append(current)
+        previous,before=current,after
+    return output
+
+
+def optic_bands(directions,bands):
+    """Build broad facets between the lens center and its outer rim."""
+    inner=0
+    for outer,accent in bands:
+        for i,start in enumerate(directions):
+            end=directions[(i+1)%len(directions)]
+            corners=[start*inner,start*outer,end*outer]
+            if inner:
+                corners.append(end*inner)
+            yield corners,(start+end).normalized(),accent
+        inner=outer
+
+
+def green_optic():
+    # Reuse the exact circumference of the original cylinder. The stamped
+    # rings are wide enough to span several pixels on the uncovered crescent.
+    rest=pose.inverted() @ lamp_disc.matrix_world
+    outline=[rest @ v.co for v in lamp_disc.data.vertices]
+    dirs=[Vector((v.x,v.z)).normalized() for v in outline if v.y < -1.31]
+    dirs.sort(key=lambda v: math.atan2(v.y,v.x))
+    polished=(135,222,163)
+    bands=[(.415,(98,171,124)),(.505,(82,148,105)),(.567,(112,197,143)),
+           (.622,polished),(.666,(87,174,122))]
+    for corners,radial,pigment in optic_bands(dirs,bands):
+        skyward=max(0,-.72*radial.x+.69*radial.y)
+        light=.84+.16*skyward
+        catch=skyward**8 if pigment==polished else 0
+        rgb=tuple(round(c*light+boost*catch) for c,boost in zip(pigment,(24,15,23)))
+        surface=[]
+        for v in corners:
+            # One low molded step catches the sky before the glass rounds
+            # back to the outer seal. This surface replaces the flat cap.
+            crown=max(0,1-abs(v.length-.588)/.09)
+            surface.append(Vector((v.x,-1.314-.016*crown,v.y)))
+        yield surface,rgb
+
+
+def gel_optic():
+    # The loose corner has a genuine fold. Clip each refracted band to the
+    # original front triangles and use their planes to preserve the lift.
+    data=gel_plate.data
+    data.calc_loop_triangles()
+    facets=[]
+    for triangle in data.loop_triangles:
+        if triangle.polygon_index==0:
+            verts=[data.vertices[i].co.copy() for i in triangle.vertices]
+            uv=[Vector((v.x,v.z)) for v in verts]
+            edges=[]
+            for a,b in zip(uv,uv[1:]+uv[:1]):
+                n=Vector((a.y-b.y,b.x-a.x))
+                edges.append((n,n.dot(a)))
+            facets.append((edges,verts[0],triangle.normal.copy()))
+    count=18
+    dirs=[Vector((math.cos(a*TAU/count),math.sin(a*TAU/count))) for a in range(count)]
+    # Two broad partial returns show the lamp through the film. A diagonal
+    # reflection crosses them, breaking up the symmetry of the molded glass.
+    bands=[(.17,0),(.256,1),(.382,0),(.471,1),(.57,0),(.82,.15)]
+    diagonal=Vector((.56,1))
+    for corners,radial,accent in optic_bands(dirs,bands):
+        light=.5+.5*(-.68*radial.x+.73*radial.y)
+        arc=accent*light
+        base=(139+31*light+42*arc,27+12*light+19*arc,27+7*light+10*arc)
+        for edges,origin,normal in facets:
+            poly=corners
+            for edge,offset in edges:
+                poly=clip_halfplane(poly,edge,offset)
+            if len(poly)<3:
+                continue
+            lower=clip_halfplane(poly,-diagonal,.21)
+            upper=clip_halfplane(poly,diagonal,-.21)
+            sheen=clip_halfplane(upper,-diagonal,.095)
+            upper=clip_halfplane(upper,diagonal,-.095)
+            for piece,tint in ((lower,(-13,-3,-2)),(sheen,(28,17,11)),(upper,(0,0,0))):
+                if len(piece)<3:
+                    continue
+                lifted=[]
+                for point in piece:
+                    depth=origin.y-(normal.x*(point.x-origin.x)+normal.z*(point.y-origin.z))/normal.y
+                    lifted.append(Vector((point.x,depth,point.y)))
+                yield lifted,tuple(round(value+shift) for value,shift in zip(base,tint))
+
+
 def encode_mesh():
     points, ids, records = [], {}, bytearray()
     key = Vector((-3,-5,6)).normalized()
+
+    def add_face(vertices,rgb):
+        corners=[]
+        for v in vertices:
+            packed=tuple(round(n*.89*4096) for n in projected(v))
+            if packed not in ids:
+                ids[packed]=len(points)
+                points.append(packed)
+            corners.append(ids[packed])
+        for i in range(1,len(corners)-1):
+            indices=(corners[0],corners[i],corners[i+1])
+            a,b,c=(Vector(points[idx]) for idx in indices)
+            if (b-a).cross(c-a).length_squared:
+                records.extend(struct.pack("<HHHBBB",*indices,*rgb))
+
     for obj,lod in parts:
         if not lod:
             continue
         data=obj.data
         data.calc_loop_triangles()
-        base, glow=palette[data.materials[0].name]
+        mat=data.materials[0]
+        base, glow=palette[mat.name]
+        if mat==rededge:
+            base,glow=(156,49,37),False
+        elif mat==red:
+            base,glow=(129,42,36),False
+        elif mat==glass:
+            base,glow=(84,136,106),False
+        first=len(records)//9
         for tri in data.loop_triangles:
+            if (obj==gel_plate and tri.polygon_index==0) or (obj==lamp_disc and tri.normal.z < -.99):
+                continue
             normal=(obj.matrix_world.to_3x3() @ tri.normal).normalized()
             shade = 1 if glow else .64+.35*max(0,normal.dot(key))
             rgb=[min(255,round(value*shade)) for value in base]
-            corners=[]
-            for index in tri.vertices:
-                pos=projected(obj.matrix_world @ data.vertices[index].co)
-                packed=tuple(round(v*.89*4096) for v in pos)
-                if packed not in ids:
-                    ids[packed]=len(points)
-                    points.append(packed)
-                corners.append(ids[packed])
-            records.extend(struct.pack("<HHHBBB",*corners,*rgb))
+            add_face((obj.matrix_world @ data.vertices[i].co for i in tri.vertices),rgb)
+        if obj==gel_plate or obj==lamp_disc:
+            for facet,color in (gel_optic() if obj==gel_plate else green_optic()):
+                add_face((pose @ v for v in facet),color)
+        if mat in (red,rededge,glass,tape):
+            print(f"{obj.name}: triangles [{first},{len(records)//9})")
     def encode(data):
         return base64.b64encode(data).decode("ascii")
     vertices=encode(b"".join(struct.pack("<hhh",*point) for point in points))
@@ -391,6 +516,12 @@ def encode_mesh():
 
 
 proxy = encode_mesh()
+if MESH_ONLY:
+    with tempfile.TemporaryDirectory(prefix=".buoy-build-",dir=ASSETS) as work:
+        pack=Path(work)/"buoy-mesh.js"
+        pack.write_text(proxy,encoding="ascii",newline="\n")
+        pack.replace(ASSETS/pack.name)
+    sys.exit(0)
 bpy.ops.object.camera_add(location=eye)
 cam=bpy.context.object
 cam.rotation_euler=basis.to_euler()
