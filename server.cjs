@@ -13,6 +13,8 @@ const releaseFiles = new Set([
   "game.js",
   "vr.js",
   "assets/cinder-reach.webp",
+  "assets/ferry-mesh.js",
+  "assets/ferry-rail.webp",
   "assets/drift-wreck.webp",
   "assets/weather-array.webp",
   "assets/storm-horizon.webp",

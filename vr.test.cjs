@@ -6,6 +6,26 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
+test("the offline ferry artwork includes a WebP plate and complete indexed triangles", () => {
+  const plate = readFileSync(join(__dirname, "assets/ferry-rail.webp"));
+  assert.equal(plate.toString("ascii", 0, 4), "RIFF");
+  assert.equal(plate.toString("ascii", 8, 12), "WEBP");
+  assert.equal(plate.readUInt32LE(4), plate.length - 8);
+  const window = {};
+  runInNewContext(readFileSync(join(__dirname, "assets/ferry-mesh.js"), "utf8"), { window });
+  const points = Buffer.from(window.FerryMesh.vertices, "base64");
+  const faces = Buffer.from(window.FerryMesh.triangles, "base64");
+  assert.ok(points.length > 0 && faces.length > 0);
+  assert.equal(points.length % 6, 0);
+  assert.equal(faces.length % 9, 0);
+  const vertexCount = points.length / 6;
+  for (let i = 0; i < faces.length; i += 9) {
+    const indices = [0, 2, 4].map(offset => faces.readUInt16LE(i + offset));
+    assert.equal(new Set(indices).size, 3, `Collapsed triangle at byte ${i}`);
+    assert.ok(indices.every(index => index < vertexCount), `Invalid vertex at byte ${i}`);
+  }
+});
+
 test("headset exit during setup reports cancellation and permits another request", async () => {
   let requests = 0;
   let exits = 0;

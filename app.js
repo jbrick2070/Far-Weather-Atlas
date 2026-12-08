@@ -177,8 +177,9 @@
   function trace() {
     return `<div class="route-trace" aria-label="Flight path">${sectors.map((sector,i) => `<div class="${state.sector === i ? "current" : ""}">${icon(i < state.sector ? "check" : i === state.sector ? "ship" : "dot")}${number(i+1)} &nbsp; ${esc(sector.name)}${i === state.sector ? " · here" : ""}</div>`).join("")}</div>`;
   }
-  function scene(eyebrow,title,body,{sector = state.sector, progress = "", compact = false} = {}) {
-    return `<section class="scene${compact ? " rescue-brief" : ""}"><div class="scene-art"><img src="${images[sector]}" alt=""></div>
+  function scene(eyebrow,title,body,{sector = state.sector, encounterId, progress = "", compact = false} = {}) {
+    const art = encounterId === "lock" ? "assets/ferry-rail.webp" : images[sector];
+    return `<section class="scene${compact ? " rescue-brief" : ""}"><div class="scene-art"><img src="${art}" alt=""></div>
       <div class="scene-copy"><p class="eyebrow"><span>${esc(eyebrow)}</span>${progress ? `<span class="sr-only">. </span><span class="scene-progress">${esc(progress)}</span>` : ""}</p>
       <h1>${esc(title)}</h1><p class="prose">${esc(body)}</p></div></section>`;
   }
@@ -285,7 +286,7 @@
       brief = scene("Sector crossing","Train for the next sector",body,{sector});
     } else {
       const progress = `Encounter ${state.node+1} of ${currentSector.encounters.length}`;
-      brief = scene(`Sector ${number(state.sector+1)} · ${currentSector.name}`,item.name,item.description,{progress,compact:state.phase === "rescue"});
+      brief = scene(`Sector ${number(state.sector+1)} · ${currentSector.name}`,item.name,item.description,{encounterId:item.id,progress,compact:state.phase === "rescue"});
     }
     return brief + `<div class="scene-layout${state.version === 2 && state.phase === "encounter" ? " with-mobile-stats" : ""}"><section>${action}</section><div class="side-stack">${telemetry()}${trace()}</div></div>`;
   }
@@ -381,6 +382,7 @@
       return {...view,scene:sector,eyebrow:"Sector crossing",title:"Train one skill",body,actions:game.specialties.map(r=>act("train-"+r.id,r.name,`${state.skills[r.id]} dice → ${state.skills[r.id]+1} dice`))};
     }
     const e = game.encounter(state);
+    view.encounterId = e.id;
     const sector = sectors[state.sector];
     const heading = `Sector ${state.sector+1} · ${sector.name} · Encounter ${state.node+1}/${sector.encounters.length}`;
     if (state.phase === "rescue") {

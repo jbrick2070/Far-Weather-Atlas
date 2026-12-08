@@ -339,6 +339,32 @@
     return triangles;
   }
 
+  function ferryGeometry(asset) {
+    // The Blender export shares points and stores one display color per triangle.
+    const decode = value => new DataView(Uint8Array.from(atob(value), c => c.charCodeAt(0)).buffer);
+    const points = decode(asset.vertices), faces = decode(asset.triangles);
+    if (!points.byteLength || !faces.byteLength) throw new Error("Empty ferry mesh.");
+    // Bank the boarding rail toward the seated pilot beyond the top of the desk.
+    const cosBank = Math.cos(.59), sinBank = Math.sin(.59);
+    const cosYaw = Math.cos(.22), sinYaw = Math.sin(.22);
+    const cosRoll = Math.cos(.055), sinRoll = Math.sin(.055);
+    const positions = [];
+    for (let i=0; i<points.byteLength; i+=6) {
+      const x = points.getInt16(i,true)/4096, y = points.getInt16(i+2,true)/4096, z = points.getInt16(i+4,true)/4096;
+      const height = y*cosBank-z*sinBank, depth = y*sinBank+z*cosBank;
+      const broadside = x*cosYaw+depth*sinYaw;
+      positions.push([2.35+broadside*cosRoll-height*sinRoll,3.65+broadside*sinRoll+height*cosRoll,-7.6+depth*cosYaw-x*sinYaw]);
+    }
+    const geometry = [];
+    for (let i=0; i<faces.byteLength; i+=9) {
+      const r = faces.getUint8(i+6)/255, g = faces.getUint8(i+7)/255, b = faces.getUint8(i+8)/255;
+      for (let corner=0; corner<3; corner++) {
+        geometry.push(...positions[faces.getUint16(i+corner*2,true)],r,g,b);
+      }
+    }
+    return geometry;
+  }
+
   function wreckGeometry() {
     const triangles = [], beam = beamGeometry(triangles);
     const anchor = [2.95,4.28,-8.8];
@@ -492,6 +518,14 @@
     const skyBox = buffer(faces.flatMap(face => quad.flatMap(i => corners[face[i]])));
     const cabin = buffer(cockpitGeometry());
     const scenery = [buffer(wreckGeometry()),buffer(relayGeometry()),buffer(weatherStationGeometry())];
+    let ferry = null;
+    if (window.FerryMesh) {
+      try {
+        ferry = buffer(ferryGeometry(window.FerryMesh));
+      } catch (error) {
+        console.warn("Using the Salt Verge wreck because the ferry mesh could not be loaded.",error);
+      }
+    }
     const stars = [];
     let seed = 1937;
     function random() { seed = (Math.imul(1664525,seed)+1013904223) >>> 0; return seed/4294967296; }
@@ -543,7 +577,7 @@
         gl.bindBuffer(gl.ARRAY_BUFFER,pointers.b);
         gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lines),gl.DYNAMIC_DRAW);
       },
-      draw(view, viewport, scene) {
+      draw(view, viewport, scene, encounterId) {
         const sectorIndex = scene === 1 || scene === 2 ? scene : 0;
         gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
         gl.disable(gl.DEPTH_TEST);
@@ -555,7 +589,7 @@
         gl.uniform1f(dotScale,Math.max(1.8,viewport.width/550));
         mesh(glStars,6,gl.POINTS);
         gl.enable(gl.DEPTH_TEST);
-        mesh(scenery[sectorIndex],6,gl.TRIANGLES);
+        mesh(encounterId === "lock" && ferry ? ferry : scenery[sectorIndex],6,gl.TRIANGLES);
         mesh(cabin,6,gl.TRIANGLES);
         use(screen,view);
         gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -725,7 +759,7 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
         gl.clearColor(0,0,0,1);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene);
+        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene,model.encounterId);
       }
       session.requestAnimationFrame(frame);
     } catch (err) {
