@@ -1,10 +1,10 @@
-# Fallow Signal
+# Far Weather Atlas
 
 A solo science-fiction dice game. Fly a salvage skiff across the Cinder Reach to find a silent weather station and relay its storm warning. The campaign has three sectors, nine encounters, and three ways to deliver the warning.
 
 ## Play
 
-**[Play Fallow Signal in your browser](https://jbrick2070.github.io/Parallax-Gambit/).** Select **Launch expedition**, then choose Pilot, Rigger, or Listener. Mouse, touch, and keyboard controls work throughout the console.
+**[Play Far Weather Atlas in your browser](https://jbrick2070.github.io/Far-Weather-Atlas/).** Select **Launch expedition**, then choose Pilot, Rigger, or Listener. Mouse, touch, and keyboard controls work throughout the console.
 
 For offline play, download and extract the repository, then open **index.html** in a modern desktop browser. All game code, illustrations, and audio run locally.
 

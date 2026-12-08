@@ -78,12 +78,12 @@ function start() {
     if (error.code === "EADDRINUSE") {
       console.error("Port %d is in use. Try npm start -- --port %d", port, port === 65535 ? defaultPort : port + 1);
     } else {
-      console.error("Could not start Fallow Signal: %s", error.message);
+      console.error("Could not start Far Weather Atlas: %s", error.message);
     }
     process.exitCode = 1;
   });
   server.listen(port, host, () => {
-    console.log("Play Fallow Signal at http://%s:%d/", host, port);
+    console.log("Play Far Weather Atlas at http://%s:%d/", host, port);
   });
 }
 

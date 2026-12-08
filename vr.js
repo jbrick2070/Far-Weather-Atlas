@@ -68,7 +68,7 @@
       ctx.fill(mark);
       ctx.restore();
       font(33, "sans-serif", 650);
-      text("Fallow Signal", 110, 35, ink.text);
+      text("Far Weather Atlas", 110, 35, ink.text);
       button("exit", "Exit VR", 1312, 25, 176, 62, leave);
       rect(left, 108, width - left * 2, 2, ink.line);
       font(26, "monospace", 600);

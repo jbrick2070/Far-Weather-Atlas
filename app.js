@@ -6,6 +6,7 @@
   const dialog = document.querySelector("#panel");
   const dialogContent = document.querySelector("#panel-content");
   const notice = document.querySelector("#notice");
+  // These keys keep progress and sound preferences from the original release.
   const saveKey = "fallow-signal.campaign.v1";
   const soundKey = "fallow-signal.sound.v1";
   if (!game) {
@@ -114,7 +115,7 @@
   }
   function footer() {
     const status = saveStatus || (state ? "Expedition saved on this device" : "Solo campaign · Progress saves on this device");
-    return `<footer class="console-footer"><span>${icon("save")}${esc(status)}</span>${state && !ended() ? '<button data-act="restart">Restart expedition</button>' : '<span>FALLOW SIGNAL</span>'}</footer>`;
+    return `<footer class="console-footer"><span>${icon("save")}${esc(status)}</span>${state && !ended() ? '<button data-act="restart">Restart expedition</button>' : ""}</footer>`;
   }
   function hero() {
     const corners = ["tl","tr","bl","br"].map(corner => '<i aria-hidden="true" class="frame-corner ' + corner + '"></i>').join("");
@@ -226,7 +227,7 @@
       if (b.dataset.act === place) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
     });
     const title = place === "deck" && state?.phase === "result" ? (state.last.success ? "Check passed" : "Check failed") : screen.querySelector("h1")?.innerText.replace(/\s+/g," ").trim();
-    document.title = (title || "Command deck") + " — Fallow Signal";
+    document.title = (title || "Command deck") + " — Far Weather Atlas";
     soundControl();
   }
   function showDialog(type) {
