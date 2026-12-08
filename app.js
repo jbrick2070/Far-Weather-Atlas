@@ -9,6 +9,8 @@
   // These keys keep progress and sound preferences from the original release.
   const campaignKeys = { 1: "fallow-signal.campaign.v1", 2: "fallow-signal.campaign.v2" };
   const soundKey = "fallow-signal.sound.v1";
+  const musicKey = "far-weather-atlas.music.v1";
+  const score = window.ExpeditionMusic;
   if (typeof game?.roll !== "function") {
     screen.textContent = "The campaign could not load. Reload the game or extract the complete download and open index.html again.";
     return;
@@ -58,12 +60,15 @@
   let state = null;
   let saveStatus = "";
   let sound = false;
+  let music = false;
   let observedKey = null;
   let observedBytes = null;
   let damagedKey = null;
   const unavailable = "Saving is unavailable in this browser.";
   refreshCampaign();
   try { sound = localStorage.getItem(soundKey) === "on"; } catch { saveStatus = unavailable; }
+  try { music = localStorage.getItem(musicKey) === "on"; } catch { /* Use the session preference. */ }
+  score?.enable(music);
   let place = "deck";
   let panel = null;
   let spendFocus = false;
@@ -112,6 +117,7 @@
 
   function persist(newState, newExpedition = false) {
     state = newState;
+    if (newExpedition) score?.select(state,true);
     const key = campaignKeys[state.version];
     if (damagedKey && !newExpedition) return;
     const bytes = JSON.stringify(state);
@@ -313,8 +319,12 @@
     control.setAttribute("aria-label","Sound effects");
     control.setAttribute("aria-pressed",String(sound));
     control.title = "Sound effects " + (sound ? "on" : "off");
+    const musicButton = document.querySelector("#music-button");
+    musicButton.setAttribute("aria-pressed",String(music));
+    musicButton.title = "Expedition music " + (music ? "on" : "off");
   }
   function render() {
+    score?.select(state);
     screen.innerHTML = (place === "deck" ? deck() : place === "guide" ? guidePage() : logPage()) + footer();
     document.querySelectorAll(".main-nav button").forEach(b => {
       if (b.dataset.act === place) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
@@ -370,7 +380,7 @@
     const s = state || standby;
     const stats = [`Hull ${s.hull}/${s.maxHull}`,`Supplies ${s.supplies}/${s.maxSupplies}`,`Focus ${s.focus}/${s.maxFocus}`];
     if (saveStatus) stats.push(damagedKey ? "Unsaved · unreadable save" : "Saving unavailable");
-    const view = {eyebrow:"Expedition brief", title:"The Cinder Reach",body:"Trace a silent weather station's final transmission across three sectors. Choose an approach and roll its dice to meet the target.",stats,actions:[],scene:state ? state.sector : 0};
+    const view = {eyebrow:"Expedition brief", title:"The Cinder Reach",body:"Trace a silent weather station's final transmission across three sectors. Choose an approach and roll its dice to meet the target.",stats,actions:[],music,scene:state ? state.sector : 0};
     const act = (id,label,detail="") => ({id,label,detail});
     if (panel === "crew") {
       return {...view,eyebrow:"Prepare for launch",title:"Choose your specialty",body:"Your specialty starts with three dice. Your other skills start with two.",actions:[...game.specialties.map(r=>act("crew-"+r.id,r.name,r.description)),act("close","Back")]};
@@ -422,6 +432,15 @@
     } finally { vrBusy = false; }
   }
   function dispatch(id) {
+    if (id === "music") {
+      music = !music;
+      try { localStorage.setItem(musicKey,music ? "on" : "off"); } catch { /* Keep playing locally. */ }
+      score?.enable(music);
+      score?.gesture();
+      soundControl();
+      return;
+    }
+    score?.gesture();
     if (id === "sound") {
       sound = !sound; try { localStorage.setItem(soundKey,sound ? "on" : "off"); } catch {}
       soundControl(); chirp(365); return;
@@ -487,6 +506,11 @@
   dialog.addEventListener("close",() => { if (!dialog.open) panel = null; });
   dialog.addEventListener("click",event => { if (event.target === dialog) closeDialog(); });
   window.addEventListener("storage",event => {
+    if (event.storageArea === localStorage && (event.key === musicKey || event.key === null)) {
+      music = event.newValue === "on";
+      score?.enable(music);
+      soundControl();
+    }
     if (event.storageArea !== localStorage ||
         (event.key !== null && !Object.values(campaignKeys).includes(event.key))) return;
     if (refreshCampaign()) {

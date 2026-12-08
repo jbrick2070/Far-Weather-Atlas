@@ -8,6 +8,10 @@ A solo science-fiction dice game. Fly a salvage skiff across the Cinder Reach to
 
 For offline play, download and extract the repository, then open **index.html** in a modern desktop browser. All game code, illustrations, and audio run locally.
 
+Select **Music** in the header or the seated cockpit to hear *Three-Note Phrase*, Jeffrey’s Salt Verge score. It plays once per sector visit. You can pause and resume it independently of the console sound effects.
+
+The MIT license applies to the game code. The recording of *Three-Note Phrase* is included for playback with Far Weather Atlas.
+
 For a stable local address and headset support, run the following from the repository with Node.js 18 or newer.
 
 ```sh

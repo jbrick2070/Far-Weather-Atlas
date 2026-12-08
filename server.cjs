@@ -11,10 +11,12 @@ const releaseFiles = new Set([
   "styles.css",
   "app.js",
   "game.js",
+  "music.js",
   "vr.js",
   "assets/cinder-reach.webp",
   "assets/ferry-mesh.js",
   "assets/ferry-rail.webp",
+  "assets/three-note-phrase.mp3",
   "assets/drift-wreck.webp",
   "assets/weather-array.webp",
   "assets/storm-horizon.webp",
@@ -24,6 +26,7 @@ const mimeTypes = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".webp": "image/webp",
+  ".mp3": "audio/mpeg",
 };
 
 function readPort(args) {

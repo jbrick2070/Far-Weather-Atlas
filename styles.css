@@ -36,6 +36,9 @@ button svg, .icon { display: inline-block; width: 18px; height: 18px; flex: none
 .main-nav { display: flex; align-self: stretch; gap: 24px; }
 .main-nav button { position: relative; padding: 0 3px; color: var(--muted); font-size: 14px; white-space: nowrap; }
 .main-nav button:hover, .main-nav button[aria-current] { color: var(--text); }
+#music-button { white-space: nowrap; }
+#music-button[aria-pressed="true"] { color: var(--orange); }
+#music-button[aria-pressed="false"] span { opacity: .65; }
 .main-nav button[aria-current]::after { position: absolute; content: ""; bottom: -1px; left: 0; right: 0; height: 2px; background: var(--orange); }
 .mast-actions { margin-left: auto; display: flex; gap: 14px; align-items: center; }
 .sound-button, .icon-btn { width: 37px; height: 37px; display: grid; place-items: center; color: var(--muted); border-radius: 3px; }
@@ -238,11 +241,17 @@ dialog::backdrop { background: #080b0bd9; }
   .log-item summary strong { display: inline-block; margin: 4px 5px 4px 0; } .log-item summary .micro { display: block; }
 }
 @media (max-width: 420px) {
+  .main-nav { gap: 12px; justify-content: space-between; }
   .brand { gap: 6px; }
   .brand span { font-size: 12px; }
   .brand svg { width: 23px; height: 23px; }
   .mast-actions { gap: 4px; }
   .vr-button { gap: 5px; padding-inline: 8px; }
+}
+@media (max-width: 340px) {
+  .main-nav { gap: 4px; flex-wrap: wrap; }
+  .main-nav button { padding-inline: 0; font-size: 12px; }
+  #music-button span { display: none; }
 }
 @media (max-width: 360px) {
   .brand { flex: 1 1 0; min-width: 0; white-space: normal; }

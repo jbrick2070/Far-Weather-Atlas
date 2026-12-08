@@ -69,6 +69,7 @@
       ctx.restore();
       font(33, "sans-serif", 650);
       text("Far Weather Atlas", 110, 35, ink.text);
+      button("music", view.music ? "Music on" : "Music off", 1068, 25, 220, 62, () => activate("music"));
       button("exit", "Exit VR", 1312, 25, 176, 62, leave);
       rect(left, 108, width - left * 2, 2, ink.line);
       font(26, "monospace", 600);
