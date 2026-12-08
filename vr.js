@@ -339,6 +339,59 @@
     return triangles;
   }
 
+  function wreckGeometry() {
+    const triangles = [], beam = beamGeometry(triangles);
+    const anchor = [2.95,4.28,-8.8];
+    const plate = [.43,.28,.18], brace = [.27,.20,.15], edge = [.61,.42,.26];
+    const profile = [[.78,.60],[.16,.91],[-.61,.59],[-.82,-.12],[-.53,-.72],[.14,-.89],[.71,-.52],[.92,.02]];
+    const point = (x,y,z) => add(anchor,[x,y+x*.14-z*.27,z-x*.22]);
+    const ring = (x,ry,rz) => profile.map(([y,z]) => point(x,y*ry,z*rz));
+    function face(vertices,color) {
+      for (const vertex of vertices) triangles.push(...vertex,...color);
+    }
+
+    // The foremost plating survives. The aft section has split open to the frames.
+    const hull = [ring(-.47,.37,.45),ring(.36,.43,.50),ring(1.10,.32,.38),ring(1.66,.16,.23)];
+    const light = [1.19,.83,.57,.49,.61,.73,.92,1.34];
+    for (let i=0;i<hull.length-1;i++) {
+      const left = hull[i], right = hull[i+1];
+      for (let j=0;j<profile.length;j++) {
+        const k = (j+1)%profile.length;
+        const shade = scale(plate,light[j]);
+        face([left[j],right[j],right[k]],scale(shade,.82+.09*i));
+        face([left[j],right[k],left[k]],scale(shade,.77+.08*i));
+      }
+    }
+    const bow = hull[hull.length-1], nose = point(1.73,-.02,0);
+    const stern = hull[0], bulkhead = point(-.44,0,0);
+    for (let j=0;j<bow.length;j++) {
+      const k = (j+1)%bow.length;
+      face([bow[k],bow[j],nose],scale(plate,light[j]));
+      face([stern[j],stern[k],bulkhead],scale(brace,.60));
+    }
+    const ribs = [ring(-1.32,.24,.28),ring(-.96,.31,.36),hull[0]];
+    for (const rib of ribs.slice(0,-1)) {
+      for (let j=0;j<6;j++) beam(rib[j],rib[j+1],.054,.05,j<2 ? edge : brace);
+    }
+    for (let i=0;i<ribs.length-1;i++) {
+      for (const j of [0,2,5]) beam(ribs[i][j],ribs[i+1][j],.05,.04,brace);
+      beam(ribs[i][2],ribs[i+1][0],.035,.038,edge);
+    }
+
+    beam(point(.39,.29,.38),point(1.40,.15,.25),.17,.14,edge);
+    beam(point(.72,.244,.386),point(1.12,.19,.337),.066,.052,[.12,.20,.22]);
+    beam(point(1.19,.18,.330),point(1.37,.154,.302),.06,.046,[.12,.20,.22]);
+    for (const [x,y,z,s] of [[-1.63,-.12,.12,1],[-1.84,.27,-.08,-.67]]) {
+      const a = point(x-.11*s,y-.04*s,z), b = point(x+.13*s,y+.06*s,z-.04*s);
+      const c = point(x+.04*s,y+.15*s,z+.07*s), d = point(x+.01*s,y-.09*s,z+.12*s);
+      face([a,b,c],plate);
+      face([a,d,b],brace);
+      face([a,c,d],edge);
+      face([b,d,c],brace);
+    }
+    return triangles;
+  }
+
   function cockpitGeometry() {
     const triangles = [], beam = beamGeometry(triangles);
     const metal = [.14,.18,.19], frame = [.20,.25,.25], copper = [.67,.37,.16];
@@ -393,7 +446,7 @@
     for (const x of [-35,35]) for (const y of [-35,35]) for (const z of [-35,35]) corners.push([x,y,z]);
     const skyBox = buffer(faces.flatMap(face => quad.flatMap(i => corners[face[i]])));
     const cabin = buffer(cockpitGeometry());
-    const relay = buffer(relayGeometry());
+    const scenery = [buffer(wreckGeometry()),buffer(relayGeometry()),null];
     const stars = [];
     let seed = 1937;
     function random() { seed = (Math.imul(1664525,seed)+1013904223) >>> 0; return seed/4294967296; }
@@ -457,7 +510,8 @@
         gl.uniform1f(dotScale,Math.max(1.8,viewport.width/550));
         mesh(glStars,6,gl.POINTS);
         gl.enable(gl.DEPTH_TEST);
-        if (sectorIndex === 1) mesh(relay,6,gl.TRIANGLES);
+        const exterior = scenery[sectorIndex];
+        if (exterior) mesh(exterior,6,gl.TRIANGLES);
         mesh(cabin,6,gl.TRIANGLES);
         use(screen,view);
         gl.bindTexture(gl.TEXTURE_2D,texture);
