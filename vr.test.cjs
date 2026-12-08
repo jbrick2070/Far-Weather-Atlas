@@ -6,15 +6,17 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
-test("the offline ferry artwork includes a WebP plate and complete indexed triangles", () => {
-  const plate = readFileSync(join(__dirname, "assets/ferry-rail.webp"));
-  assert.equal(plate.toString("ascii", 0, 4), "RIFF");
-  assert.equal(plate.toString("ascii", 8, 12), "WEBP");
-  assert.equal(plate.readUInt32LE(4), plate.length - 8);
+function checkLandmark(plates, meshFile, name) {
+  for (const file of plates) {
+    const plate = readFileSync(join(__dirname, "assets", file));
+    assert.equal(plate.toString("ascii", 0, 4), "RIFF");
+    assert.equal(plate.toString("ascii", 8, 12), "WEBP");
+    assert.equal(plate.readUInt32LE(4), plate.length - 8);
+  }
   const window = {};
-  runInNewContext(readFileSync(join(__dirname, "assets/ferry-mesh.js"), "utf8"), { window });
-  const points = Buffer.from(window.FerryMesh.vertices, "base64");
-  const faces = Buffer.from(window.FerryMesh.triangles, "base64");
+  runInNewContext(readFileSync(join(__dirname, "assets", meshFile), "utf8"), { window });
+  const points = Buffer.from(window[name].vertices, "base64");
+  const faces = Buffer.from(window[name].triangles, "base64");
   assert.ok(points.length > 0 && faces.length > 0);
   assert.equal(points.length % 6, 0);
   assert.equal(faces.length % 9, 0);
@@ -24,6 +26,14 @@ test("the offline ferry artwork includes a WebP plate and complete indexed trian
     assert.equal(new Set(indices).size, 3, `Collapsed triangle at byte ${i}`);
     assert.ok(indices.every(index => index < vertexCount), `Invalid vertex at byte ${i}`);
   }
+}
+
+test("the offline ferry artwork includes a WebP plate and complete indexed triangles", () => {
+  checkLandmark(["ferry-rail.webp"], "ferry-mesh.js", "FerryMesh");
+});
+
+test("the offline weather buoy has desktop and phone plates and complete indexed triangles", () => {
+  checkLandmark(["silent-buoy.webp", "silent-buoy-phone.webp"], "buoy-mesh.js", "BuoyMesh");
 });
 
 test("headset exit during setup reports cancellation and permits another request", async () => {

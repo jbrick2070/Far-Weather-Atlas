@@ -340,21 +340,16 @@
     return triangles;
   }
 
-  function ferryGeometry(asset) {
+  function unpackMesh(asset, place = (x,y,z) => [x,y,z]) {
     // The Blender export shares points and stores one display color per triangle.
     const decode = value => new DataView(Uint8Array.from(atob(value), c => c.charCodeAt(0)).buffer);
     const points = decode(asset.vertices), faces = decode(asset.triangles);
-    if (!points.byteLength || !faces.byteLength) throw new Error("Empty ferry mesh.");
-    // Bank the boarding rail toward the seated pilot beyond the top of the desk.
-    const cosBank = Math.cos(.59), sinBank = Math.sin(.59);
-    const cosYaw = Math.cos(.22), sinYaw = Math.sin(.22);
-    const cosRoll = Math.cos(.055), sinRoll = Math.sin(.055);
+    if (!points.byteLength || !faces.byteLength || points.byteLength % 6 || faces.byteLength % 9)
+      throw new Error("Incomplete landmark mesh.");
     const positions = [];
     for (let i=0; i<points.byteLength; i+=6) {
       const x = points.getInt16(i,true)/4096, y = points.getInt16(i+2,true)/4096, z = points.getInt16(i+4,true)/4096;
-      const height = y*cosBank-z*sinBank, depth = y*sinBank+z*cosBank;
-      const broadside = x*cosYaw+depth*sinYaw;
-      positions.push([2.35+broadside*cosRoll-height*sinRoll,3.65+broadside*sinRoll+height*cosRoll,-7.6+depth*cosYaw-x*sinYaw]);
+      positions.push(place(x,y,z));
     }
     const geometry = [];
     for (let i=0; i<faces.byteLength; i+=9) {
@@ -364,6 +359,18 @@
       }
     }
     return geometry;
+  }
+
+  function ferryGeometry(asset) {
+    // Bank the boarding rail toward the seated pilot beyond the top of the desk.
+    const cosBank = Math.cos(.59), sinBank = Math.sin(.59);
+    const cosYaw = Math.cos(.22), sinYaw = Math.sin(.22);
+    const cosRoll = Math.cos(.055), sinRoll = Math.sin(.055);
+    return unpackMesh(asset,(x,y,z) => {
+      const height = y*cosBank-z*sinBank, depth = y*sinBank+z*cosBank;
+      const broadside = x*cosYaw+depth*sinYaw;
+      return [2.35+broadside*cosRoll-height*sinRoll,3.65+broadside*sinRoll+height*cosRoll,-7.6+depth*cosYaw-x*sinYaw];
+    });
   }
 
   function wreckGeometry() {
@@ -519,14 +526,19 @@
     const skyBox = buffer(faces.flatMap(face => quad.flatMap(i => corners[face[i]])));
     const cabin = buffer(cockpitGeometry());
     const scenery = [buffer(wreckGeometry()),buffer(relayGeometry()),buffer(weatherStationGeometry())];
-    let ferry = null;
-    if (window.FerryMesh) {
+    function landmark(asset,geometry = unpackMesh) {
+      if (!asset) return null;
       try {
-        ferry = buffer(ferryGeometry(window.FerryMesh));
+        return buffer(geometry(asset));
       } catch (error) {
-        console.warn("Using the Salt Verge wreck because the ferry mesh could not be loaded.",error);
+        console.warn("Using sector scenery because the encounter mesh could not be loaded.",error);
+        return null;
       }
     }
+    const ferry = landmark(window.FerryMesh,ferryGeometry);
+    const buoy = landmark(window.BuoyMesh);
+    const buoyEye = new Float32Array(16);
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const stars = [];
     let seed = 1937;
     function random() { seed = (Math.imul(1664525,seed)+1013904223) >>> 0; return seed/4294967296; }
@@ -568,6 +580,22 @@
       } else gl.disableVertexAttribArray(1);
       gl.drawArrays(mode,0,buf.size/stride);
     }
+    function drawBuoy(view,now) {
+      const roll = reducedMotion.matches ? 0 : .085*Math.sin(now*.00022);
+      const c = Math.cos(roll), s = Math.sin(roll);
+      const eye = view.transform.inverse.matrix;
+      // Compose this eye's view with a local roll and a fixed anchor above the desk.
+      for (let row=0; row<4; row++) {
+        const x = eye[row], y = eye[4+row], z = eye[8+row];
+        buoyEye[row] = c*x+s*y;
+        buoyEye[4+row] = c*y-s*x;
+        buoyEye[8+row] = z;
+        buoyEye[12+row] = eye[12+row]+3.35*x+5.95*y-12*z;
+      }
+      gl.uniformMatrix4fv(colors.eye,false,buoyEye);
+      mesh(buoy,6,gl.TRIANGLES);
+      gl.uniformMatrix4fv(colors.eye,false,eye);
+    }
     return {
       upload() {
         gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -578,7 +606,7 @@
         gl.bindBuffer(gl.ARRAY_BUFFER,pointers.b);
         gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(lines),gl.DYNAMIC_DRAW);
       },
-      draw(view, viewport, scene, encounterId) {
+      draw(view, viewport, scene, encounterId, now) {
         const sectorIndex = scene === 1 || scene === 2 ? scene : 0;
         gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
         gl.disable(gl.DEPTH_TEST);
@@ -590,7 +618,11 @@
         gl.uniform1f(dotScale,Math.max(1.8,viewport.width/550));
         mesh(glStars,6,gl.POINTS);
         gl.enable(gl.DEPTH_TEST);
-        mesh(encounterId === "lock" && ferry ? ferry : scenery[sectorIndex],6,gl.TRIANGLES);
+        if (encounterId === "wake" && buoy) {
+          drawBuoy(view,now);
+        } else {
+          mesh(encounterId === "lock" && ferry ? ferry : scenery[sectorIndex],6,gl.TRIANGLES);
+        }
         mesh(cabin,6,gl.TRIANGLES);
         use(screen,view);
         gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -760,7 +792,7 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
         gl.clearColor(0,0,0,1);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene,model.encounterId);
+        for (const view of pose.views) gpu.draw(view,layer.getViewport(view),model.scene,model.encounterId,now);
       }
       session.requestAnimationFrame(frame);
     } catch (err) {

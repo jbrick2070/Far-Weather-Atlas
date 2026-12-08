@@ -16,6 +16,10 @@
     return;
   }
   const images = ["assets/drift-wreck.webp", "assets/weather-array.webp", "assets/storm-horizon.webp"];
+  const encounterArt = {
+    wake: { wide: "assets/silent-buoy.webp", phone: "assets/silent-buoy-phone.webp" },
+    lock: { wide: "assets/ferry-rail.webp" }
+  };
   const sectors = game.sectors;
   const encounterCount = sectors.reduce((count, sector) => count + sector.encounters.length, 0);
   const standby = game.create("pilot");
@@ -184,8 +188,10 @@
     return `<div class="route-trace" aria-label="Flight path">${sectors.map((sector,i) => `<div class="${state.sector === i ? "current" : ""}">${icon(i < state.sector ? "check" : i === state.sector ? "ship" : "dot")}${number(i+1)} &nbsp; ${esc(sector.name)}${i === state.sector ? " · here" : ""}</div>`).join("")}</div>`;
   }
   function scene(eyebrow,title,body,{sector = state.sector, encounterId, progress = "", compact = false} = {}) {
-    const art = encounterId === "lock" ? "assets/ferry-rail.webp" : images[sector];
-    return `<section class="scene${compact ? " rescue-brief" : ""}"><div class="scene-art"><img src="${art}" alt=""></div>
+    const art = encounterArt[encounterId];
+    const phone = art?.phone ? `<source media="(max-width: 600px)" srcset="${art.phone}">` : "";
+    const fallback = art ? ` data-fallback="${images[sector]}"` : "";
+    return `<section class="scene${compact ? " rescue-brief" : ""}"><picture class="scene-art"${fallback}>${phone}<img src="${art?.wide || images[sector]}" alt=""></picture>
       <div class="scene-copy"><p class="eyebrow"><span>${esc(eyebrow)}</span>${progress ? `<span class="sr-only">. </span><span class="scene-progress">${esc(progress)}</span>` : ""}</p>
       <h1>${esc(title)}</h1><p class="prose">${esc(body)}</p></div></section>`;
   }
@@ -487,6 +493,18 @@
   }
 
   let lastRollClick = null;
+  screen.addEventListener("error",event => {
+    const image = event.target, picture = image.parentElement;
+    if (image.tagName !== "IMG" || !picture?.dataset.fallback) return;
+    const phone = picture.querySelector("source");
+    if (phone) {
+      const triedPhone = image.currentSrc === new URL(phone.srcset,document.baseURI).href;
+      phone.remove();
+      if (triedPhone) return; // The browser will try the wide image next.
+    }
+    image.src = picture.dataset.fallback;
+    delete picture.dataset.fallback;
+  },true);
   document.addEventListener("click",event => {
     const control = event.target.closest("[data-act]");
     if (!control || control.disabled) return;
