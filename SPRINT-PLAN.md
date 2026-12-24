@@ -1,5 +1,7 @@
 # Far Weather Atlas — The ferry and the last warning
 
+> Historical design record for the ferry and Focus rules. The current [review](docs/review/README.md) and [sprint plans](docs/review/REPAIRS.md) cover the integrated build.
+
 **Plan for one developer over five working days, with playtesters and headset time booked separately.** Build one expedition in which the ferry crew remembers how you brought them aboard and can help you warn the shelters. Give players a second decision only when a roll misses and they have Focus to spend. Keep the three-sector route, nine encounters and current offline desktop and seated VR play.
 
 ## What earned a place in the sprint

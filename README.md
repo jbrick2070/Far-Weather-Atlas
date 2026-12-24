@@ -50,3 +50,7 @@ npm test
 The tests cover original saves, ferry outcomes, pending and settled Focus decisions, dice, resource loss, training, campaign endings and recovery when a headset session closes during startup.
 
 With Python Playwright and its Chromium browser installed, run `python test/vr-browser.py` to exercise the offline campaign through simulated headset input. Add `--capture-dir` with a directory to save both-eye renders for review.
+
+## Development
+
+See the [repository review and test results](docs/review/README.md), [repair sprint](docs/review/REPAIRS.md) and [feature sprint](docs/review/FEATURES.md). The earlier ferry and cockpit plans are design records.

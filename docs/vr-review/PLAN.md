@@ -1,5 +1,7 @@
 # Far Weather Atlas · The view from the skiff
 
+> Historical design review of `ecc6675`. The current [repository review](../review/README.md) covers the integrated cockpit. The recorder now uses [assets/recorder.js](../../assets/recorder.js) and [tools/art/recorder_asset.py](../../tools/art/recorder_asset.py). File proposals and line references below describe the original plan.
+
 **Seated VR review and implementation plan** • 19 December 2026 • v1.5.0 • `ecc6675`
 
 [Compare the two views](index.html) · [Meshy 7.5 and Comfy Tatami production guide](ASSETS.md) · [Art prompts](PROMPTS.md)
