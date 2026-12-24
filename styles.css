@@ -124,6 +124,8 @@ dialog::backdrop { background: #080b0bd9; }
 .page-head h1, .scene h1 { font-size: clamp(38px,4.5vw,67px); letter-spacing: -.055em; line-height: 1.03; font-weight: 610; }
 .page-head p:last-child { margin-top: 12px; }
 .page-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 3px; padding: 22px; }
+.save-alert { margin-bottom: 18px; border-color: #ad8c6d; }
+.save-alert .prose { margin-top: 10px; }
 .guide-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 13px; }
 .guide-grid h2 { margin: 6px 0 8px; font-size: 22px; letter-spacing: -.03em; }
 .guide-grid .icon { color: var(--orange); }

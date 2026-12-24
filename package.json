@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node server.cjs",
-    "test": "node --test game.test.cjs expedition.test.cjs vr.test.cjs music.test.cjs victory-atlas.test.cjs"
+    "test": "node --test --test-timeout=60000 game.test.cjs expedition.test.cjs save-slots.test.cjs vr.test.cjs music.test.cjs victory-atlas.test.cjs"
   },
   "engines": {
     "node": ">=18"

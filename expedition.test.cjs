@@ -6,6 +6,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 const game = require("./game.js");
+const saveSlots = require("./save-slots.js");
 const legacy = require("./test/fixtures/campaign-v1.json");
 const current = require("./test/fixtures/campaign-v2.json");
 const { poolDistribution, passChance } = require("./tools/balance/dice.cjs");
@@ -198,24 +199,30 @@ function openConsole(first) {
   };
   // Drive the real delegated click listener and inspect the same adapter the headset receives.
   let onClick, cockpitView;
-  const screen = { querySelector() { return null; }, focus() {}, addEventListener() {} };
+  const screen = { querySelector() { return null; }, focus() {}, addEventListener() {},
+    setAttribute() {}, removeAttribute() {} };
   const document = {
     querySelector(id) { return id === "#screen" ? screen : { setAttribute() {}, addEventListener() {} }; },
     querySelectorAll() { return []; },
     addEventListener(type, listener) { if (type === "click") onClick = listener; }
   };
   const window = {
-    FallowGame: game, addEventListener() {}, scrollTo() {}, isSecureContext: true,
+    FallowGame: game, SaveSlots: saveSlots, localStorage,
+    addEventListener() {}, scrollTo() {}, isSecureContext: true,
     FallowVR: { supported: () => true, enter(adapter) { cockpitView = adapter.view; } }
   };
   runInNewContext(readFileSync(join(__dirname, "app.js"), "utf8"), {
     window, document, localStorage, navigator: { xr: {} }, setTimeout(fn) { fn(); }, clearTimeout() {}
   });
-  const click = act => onClick({ preventDefault() {}, target: { closest: () => ({ dataset: { act } }) } });
+  // A decision settles after the save check. Without Web Locks that is a microtask.
+  const click = act => {
+    onClick({ preventDefault() {}, target: { closest: () => ({ dataset: { act } }) } });
+    return new Promise(resolve => setImmediate(resolve));
+  };
   return { screen, writes, click, cockpit() { click("vr"); return cockpitView(); } };
 }
 
-test("opening the desktop flight log shows the first pending roll without settling it", () => {
+test("opening the desktop flight log shows the first pending roll without settling it", async () => {
   const first = game.roll(game.create("pilot", 2), "pilot", faces(1, 3, 2));
   const { screen, writes, click } = openConsole(first);
   click("log");
@@ -225,7 +232,7 @@ test("opening the desktop flight log shows the first pending roll without settli
   assert.doesNotMatch(screen.innerHTML, /Awaiting first roll|Failed|Passed/);
   click("deck");
   assert.equal(writes.length, 0);
-  click("rescue-accept");
+  await click("rescue-accept");
   click("log");
   assert.equal(writes.length, 1);
   assert.deepEqual(JSON.parse(writes[0]), game.rescue(first, false, noDraw));

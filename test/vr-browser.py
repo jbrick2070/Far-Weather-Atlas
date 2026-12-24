@@ -1,35 +1,35 @@
 """Offline browser regression for desktop, phone, and simulated seated VR.
 
 Run with python test/vr-browser.py after installing Python Playwright and its
-Chromium browser. Use --browser for a different Chromium executable and
+Chromium browser. Groups run in separate processes, up to --jobs at a time.
+Use --only GROUP for one of the names from --list. Use --browser for a
+different Chromium executable and
 --capture-dir to preserve the left- and right-eye renders. Supply
 --compare-recorder with a candidate recorder script to run the A/B comparison.
 The desktop checks also use Node to serve the game before disconnecting.
 """
 
 import argparse
-import base64
 import json
 import os
 import shutil
-import socket
 import subprocess
+import sys
 import time
-from contextlib import contextmanager, nullcontext
-from itertools import combinations
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.request import urlopen
 
 from playwright.sync_api import sync_playwright
 
+import decision_checks
+from browser_support import BROWSER_TIMEOUT, GAME, ROOT, SIMULATOR, Rig, desktop_action, local_game
 
-ROOT = Path(__file__).resolve().parents[1]
-GAME = (ROOT / "index.html").as_uri()
-SIMULATOR = ROOT / "test" / "fixtures" / "vr-browser-simulator.js"
+
 ENCOUNTERS = ("wake", "threads", "lock", "bowls", "tender", "front", "iris", "ledger", "broadcast")
 STATION_ENCOUNTERS = ("iris", "ledger", "broadcast")
-BROWSER_TIMEOUT = 20_000
 DESKTOP_ART = {
     "wake": ("silent-buoy.webp", "silent-buoy-phone.webp"),
     "threads": ("threads.webp", "threads-phone.webp"),
@@ -43,165 +43,6 @@ DESKTOP_ART = {
 }
 PLATE_IMAGE = ".scene-art > picture:not(.front-approach) > img"
 DESKTOP_WIDTHS = (360, 600, 601, 740, 741, 1366)
-
-
-class Rig:
-    def __init__(self, browser, *, reduced_motion):
-        self.context = browser.new_context(
-            offline=True,
-            viewport={"width": 1366, "height": 768},
-            reduced_motion=reduced_motion,
-        )
-        self.context.add_init_script(path=SIMULATOR)
-        self.page = self.context.new_page()
-        self.page.set_default_timeout(BROWSER_TIMEOUT)
-        self.errors = []
-        self.network = []
-        self.page.on("pageerror", lambda error: self.errors.append(str(error)))
-        self.page.on("request", self.record_network)
-        self.page.goto(GAME, wait_until="load")
-
-    def record_network(self, request):
-        if request.url.startswith(("https://", "http://")):
-            self.network.append(request.url)
-
-    def run(self, expression, arg=None):
-        return self.page.evaluate(expression, arg)
-
-    def set_roll(self, value):
-        self.run("value => { Math.random = () => value; }", value)
-
-    def enter(self, mode, *, after_reload=False):
-        self.run(
-            """([mode, afterReload]) => {
-              vrTest.mode = mode;
-              if (!vrTest.adapter || afterReload) vrTest.observe();
-              vrTest.time = performance.now();
-            }""",
-            [mode, after_reload],
-        )
-        button = self.page.locator("button[data-act=vr]")
-        button.wait_for(state="visible")
-        assert button.is_enabled(), "Enter VR is disabled"
-        assert button.evaluate(
-            """button => {
-              button.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
-              const {x,y,width,height} = button.getBoundingClientRect();
-              return button.contains(document.elementFromPoint(x + width/2, y + height/2));
-            }"""
-        ), "Enter VR is covered by another element"
-        # Simulated XR accepts a DOM click. Playwright's real-pointer click
-        # also waits for compositor frames, which can stall in software WebGL.
-        button.dispatch_event("click")
-        self.page.wait_for_function("vrTest.callback && !vrTest.ended")
-        self.run("vrTest.step(); vrTest.step()")
-        assert self.run("vrTest.draws") > 0, "The first stereo frame drew nothing"
-
-    def saved(self):
-        return self.run("vrTest.saved()")
-
-    def view(self):
-        return self.run("vrTest.adapter.view()")
-
-    def label(self, label, *, occurrence=0):
-        labels = self.run("vrTest.labels")
-        matches = [item for item in labels if item["label"] == label]
-        assert len(matches) > occurrence, (label, labels)
-        return matches[occurrence]
-
-    def button(self, action):
-        actions = self.view()["actions"]
-        item = next((item for item in actions if item["id"] == action), None)
-        assert item is not None, (action, actions)
-        if action.startswith("crew-") and self.run("vrTest.mode === 'gaze' && vrTest.panelHeight === 480"):
-            options = [entry for entry in actions if entry["id"].startswith("crew-")]
-            self.click(self.label("Choose", occurrence=options.index(item)))
-        else:
-            self.click(self.label(item["label"]))
-
-    def roll_key(self, number=0):
-        return self.label("Roll", occurrence=number)
-
-    def aim(self, point):
-        self.run("({x, y}) => { vrTest.aim(x,y); vrTest.step(); }", point)
-
-    def point_away(self):
-        self.aim({"x": 768, "y": -80})
-
-    def click(self, label):
-        self.point_away()
-        self.aim(label)
-        self.run(
-            """() => {
-              if (vrTest.mode === "gaze") vrTest.step(1700);
-              else vrTest.select();
-              vrTest.step();
-              vrTest.step();
-            }"""
-        )
-
-    def exit(self):
-        self.click(self.label("Exit VR"))
-        assert self.run("vrTest.ended"), "Exit did not end the XR session"
-
-    def check_panel(self, *, expected_height=None):
-        info = self.run("({ height: vrTest.panelHeight, labels: vrTest.labels })")
-        view = self.view()
-        assert info["labels"], f"No console text on {view['title']}"
-        assert info["height"] in (480, 1024), (view["title"], info["height"])
-        if expected_height is not None:
-            assert info["height"] == expected_height, (view["title"], info["height"])
-        for run in info["labels"]:
-            assert min(run["left"], run["top"], 1536 - run["right"], info["height"] - run["bottom"]) >= -1, (
-                f"Clipped console text on {view['title']}", run
-            )
-        for a, b in combinations(info["labels"], 2):
-            overlap_x = min(a["right"], b["right"]) - max(a["left"], b["left"])
-            overlap_y = min(a["bottom"], b["bottom"]) - max(a["top"], b["top"])
-            assert min(overlap_x, overlap_y) <= 2, (view["title"], a["label"], b["label"])
-        visible = {run["label"] for run in info["labels"]}
-        for action in view["actions"]:
-            assert action["label"] in visible, (view["title"], "Missing action", action["id"], visible)
-        return info
-
-    def check_approaches(self, *, expected_height=None):
-        info = self.check_panel(expected_height=expected_height)
-        if info["height"] != 480:
-            return
-        view = self.view()
-        body = [item["label"] for item in info["labels"] if 120 < item["top"] < 210]
-        assert " ".join(body) == " ".join(view["body"].split()), (view["title"], body)
-        actions = view["actions"]
-        for i, action in enumerate(actions):
-            start = i * 500
-            column = [item for item in info["labels"] if start <= item["x"] < start + 500 and item["top"] >= 210]
-            assert all(start <= item["left"] < item["right"] <= start + 500 for item in column), column
-            labels = [item["label"] for item in column]
-            assert action["label"] in labels and "Roll" in labels, (action["id"], labels)
-            target = f"{action['pool']}d6 vs {action['target']}"
-            assert target in labels, (action["id"], labels)
-            risk = [item["label"] for item in column if 305 <= item["top"] and item["bottom"] < 384]
-            assert " ".join(risk) == action["stakes"], (action["id"], risk, action["stakes"])
-
-    def capture(self, folder, name, *, lean=0, crop=None):
-        if folder is None:
-            return
-        self.run("x => vrTest.lean(x)", lean)
-        images = self.run("crop => crop ? vrTest.capture(crop) : vrTest.capture()", crop)
-        self.run("vrTest.lean(0)")
-        data = [base64.b64decode(image) for image in images]
-        min_bytes = 1000 if crop else 10_000
-        assert min(map(len, data)) > min_bytes, f"An eye returned a blank frame for {name}"
-        assert data[0] != data[1], f"Both eyes returned the same image for {name}"
-        for eye, image in zip(("left", "right"), data):
-            (folder / f"{name}-{eye}.png").write_bytes(image)
-
-    def close(self):
-        graphics_errors = self.run("vrTest.errors")
-        self.context.close()
-        assert not graphics_errors, graphics_errors
-        assert not self.errors, self.errors
-        assert not self.network, self.network
 
 
 def check_gaze(browser, capture):
@@ -303,15 +144,15 @@ def check_controller_repeat(browser):
     rig.button("launch")
     pilot = rig.label("Pilot")
     rig.aim(pilot)
-    rig.run("vrTest.select(); vrTest.step()")
+    rig.press()
     assert rig.view()["title"] == "The Silent Buoy"
     assert rig.saved()["phase"] == "encounter"
     # The same ray now lands on the Pilot approach after the screen reflow.
-    rig.run("vrTest.select(); vrTest.step()")
+    rig.press()
     assert rig.saved()["phase"] == "encounter", "A repeated press selected the new screen's approach"
     # A deliberate movement to another point on the same card clears the guard.
     rig.aim({"x": pilot["x"] + 90, "y": pilot["y"]})
-    rig.run("vrTest.select(); vrTest.step()")
+    rig.press()
     assert rig.saved()["phase"] == "result" and rig.saved()["last"]["choiceId"] == "pilot"
     rig.exit()
     rig.close()
@@ -549,12 +390,6 @@ def check_optional_station(browser):
     print("PASS Needle Station campaign with missing and throwing optional geometry")
 
 
-def desktop_action(page, action, *, within="main"):
-    button = page.locator(f"{within} button[data-act={action}]")
-    assert button.is_visible() and button.is_enabled(), (action, page.title())
-    button.dispatch_event("click")
-
-
 def assert_plate(page, expected):
     page.wait_for_function(
         """([selector, name]) => {
@@ -598,36 +433,8 @@ def fly_desktop(page, widths, capture=None, plates=DESKTOP_ART):
     assert victory["phase"] == "won" and len(victory["log"]) == 9
 
 
-@contextmanager
-def local_game():
-    with socket.socket() as port_test:
-        port_test.bind(("127.0.0.1", 0))
-        port = port_test.getsockname()[1]
-    url = f"http://127.0.0.1:{port}/"
-    server = subprocess.Popen(
-        ["node", "server.cjs", "--port", str(port)], cwd=ROOT,
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
-    )
-    try:
-        for _ in range(100):
-            try:
-                with urlopen(url, timeout=1) as response:
-                    assert response.status == 200
-                break
-            except OSError:
-                if server.poll() is not None:
-                    raise RuntimeError(server.stderr.read().decode("utf-8", "replace"))
-                time.sleep(.05)
-        else:
-            raise TimeoutError("The local game server did not open")
-        yield url
-    finally:
-        server.terminate()
-        server.wait(timeout=8)
-
-
-def check_desktop_plates(browser, capture):
-    for game in (GAME, None):
+def check_desktop_plates(browser, capture, games=(GAME, None)):
+    for game in games:
         address = local_game() if game is None else nullcontext(game)
         with address as url:
             context = browser.new_context(
@@ -669,7 +476,8 @@ def check_desktop_plates(browser, capture):
             finally:
                 context.close()
             assert not errors and not external, (errors, external)
-    print("PASS local desktop and phone art, all six breakpoint widths, and preloaded HTTP art after going offline")
+        print("PASS " + ("preloaded HTTP art after going offline" if game is None
+              else "local desktop and phone art at all six breakpoint widths"))
 
 
 def check_plate_fallback(browser):
@@ -798,11 +606,66 @@ def compare_recorder(browser, candidate, capture):
     print("PASS recorder A/B at neutral and 12 cm leans with no external requests or WebGL errors")
 
 
+def checks(capture):
+    """Independent groups. Each opens its own contexts and shares no state."""
+    groups = {
+        "gaze": partial(check_gaze, capture=capture),
+        "controller-repeat": check_controller_repeat,
+    }
+    for role in ("pilot", "rigger", "listener"):
+        groups["campaign-" + role] = partial(
+            check_campaign, capture=capture if role == "listener" else None, role=role)
+    groups |= {
+        "station-miss": check_station_miss,
+        "legacy": check_legacy,
+        "terminal-warning": check_terminal_warning,
+        "optional-recorder": check_optional_recorder,
+        "optional-station": check_optional_station,
+        "plates-file": partial(check_desktop_plates, capture=capture, games=(GAME,)),
+        "plates-http": partial(check_desktop_plates, capture=capture, games=(None,)),
+        "plate-fallback": check_plate_fallback,
+    }
+    return groups | decision_checks.CHECKS
+
+
+def run_parallel(names, jobs, args):
+    """Give each group its own process. Print a group's output when it ends."""
+    command = [sys.executable, str(Path(__file__).resolve())]
+    for flag, value in (("--browser", args.browser), ("--capture-dir", args.capture_dir)):
+        if value:
+            command += [flag, str(value.resolve())]
+
+    def run(name):
+        start = time.monotonic()
+        try:
+            done = subprocess.run(command + ["--only", name], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=300,
+                                  env=os.environ | {"PYTHONUTF8": "1"})
+            output, code = done.stdout + done.stderr, done.returncode
+        except subprocess.TimeoutExpired as expired:
+            output, code = f"Timed out after {expired.timeout} s", 1
+        print(f"[{name} {time.monotonic() - start:.0f}s] {output.strip()}", flush=True)
+        return code
+
+    with ThreadPoolExecutor(jobs) as pool:
+        codes = dict(zip(names, pool.map(run, names)))
+    failed = [name for name, code in codes.items() if code]
+    print(f"{len(names) - len(failed)} of {len(names)} browser groups passed")
+    if failed:
+        raise SystemExit("Failed: " + ", ".join(failed))
+
+
 def main():
+    # A console code page must not turn a reported failure into a crash.
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", type=Path, help="Chromium executable")
     parser.add_argument("--capture-dir", type=Path, help="Save stereo screenshots here")
     parser.add_argument("--compare-recorder", type=Path, help="Run the A/B capture with this RecorderSurface script")
+    parser.add_argument("--only", nargs="+", metavar="GROUP", help="Run these groups in this process")
+    parser.add_argument("--jobs", type=int, default=max(1, min(4, (os.cpu_count() or 1) // 6)),
+                        help="Groups to run at once (default %(default)s)")
+    parser.add_argument("--list", action="store_true", help="List the groups")
     args = parser.parse_args()
     executable = str(args.browser.resolve()) if args.browser else None
     capture = args.capture_dir.resolve() if args.capture_dir else None
@@ -811,6 +674,16 @@ def main():
         parser.error("--compare-recorder requires an existing candidate script and --capture-dir")
     if capture:
         capture.mkdir(parents=True, exist_ok=True)
+    groups = checks(capture)
+    if args.list:
+        print("\n".join(groups))
+        return
+    names = args.only or list(groups)
+    if unknown := [name for name in names if name not in groups]:
+        parser.error("Unknown group: " + ", ".join(unknown))
+    if args.jobs > 1 and len(names) > 1 and not candidate:
+        run_parallel(names, args.jobs, args)
+        return
 
     # Chromium can write a debug log in the process working directory.
     with TemporaryDirectory(prefix="far-weather-vr-") as scratch:
@@ -826,17 +699,8 @@ def main():
                     if candidate:
                         compare_recorder(browser, candidate, capture)
                     else:
-                        check_gaze(browser, capture)
-                        check_controller_repeat(browser)
-                        for role in ("pilot", "rigger", "listener"):
-                            check_campaign(browser, capture if role == "listener" else None, role)
-                        check_station_miss(browser)
-                        check_legacy(browser)
-                        check_terminal_warning(browser)
-                        check_optional_recorder(browser)
-                        check_optional_station(browser)
-                        check_desktop_plates(browser, capture)
-                        check_plate_fallback(browser)
+                        for name in names:
+                            groups[name](browser)
                 finally:
                     browser.close()
         finally:

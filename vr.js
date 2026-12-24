@@ -178,9 +178,23 @@
       const progressX = 59+ctx.measureText(telemetry).width;
       font(22,"sans-serif",600);
       const hint = gazeBlocked ? "Look away to enable gaze" : gazeOnly ? "Hold gaze on a key" : "Aim and select";
-      const status = view.saveNotice || hint;
-      const statusX = 1506-ctx.measureText(status).width;
-      text(status,statusX,84,view.saveNotice ? ink.amber : ink.soft);
+      let statusX = 1506;
+      if (view.saveReview) {
+        const w = ctx.measureText(view.saveNotice).width+36;
+        statusX -= w;
+        key("save-review",view.saveNotice,statusX,72,w,40,() => activate("saves"));
+        statusX -= 20;
+      } else if (view.saveNotice) {
+        statusX -= ctx.measureText(view.saveNotice).width;
+        text(view.saveNotice,statusX,84,ink.amber);
+        statusX -= 20;
+      }
+      // A save warning never hides the instruction that unlocks gaze.
+      font(22,"sans-serif",600);
+      if (gazeBlocked || !view.saveNotice) {
+        statusX -= ctx.measureText(hint).width;
+        text(hint,statusX,84,gazeBlocked ? ink.amber : ink.soft);
+      }
       if (view.eyebrow && progressX+ctx.measureText(view.eyebrow).width+22 < statusX)
         text(view.eyebrow,progressX,84,view.saveNotice ? ink.soft : deckInk.mint);
       if (kind === "report") {
@@ -262,6 +276,7 @@
       font(26, "monospace", 600);
       text(String(view.eyebrow || "Flight deck"), left, 143, ink.amber);
       text("Flight controls", right, 143, ink.amber);
+      if (view.saveReview) button("save-review",view.saveNotice,1200,124,288,54,() => activate("saves"));
       font(atlas ? 46 : 60, "sans-serif", 650);
       const headings = lines(view.title || "Flight deck", leftWidth);
       const headingStep = atlas ? 51 : 65;
@@ -1501,6 +1516,7 @@
       let showAtlas = false, atlasUnavailable = false;
       let kind = "", wasGazeOnly = false, dwellKey = "", dwellStart = 0, lastGazeEnd = null, dwellLock = null;
       let lastControllerTransition = null, controllerSeen = false, gazeNeedsClear = false;
+      let settling = false;
       const leave = () => { session.end().catch(() => {}); };
       const activate = id => adapter.activate(id);
       function sync() {
@@ -1513,14 +1529,25 @@
           screenKey = nextScreen; modelKey = key; model = next; dirty = true;
         }
       }
-      function execute(button) {
-        if (!button || disposed) return false;
+      // A campaign decision settles after the save check, so run() can return a
+      // promise. Input waits for it, and onScreenChange sees the settled screen.
+      function execute(button,onScreenChange) {
+        if (!button || disposed || settling) return;
         // Two controllers can finish a selection before the next headset frame.
         // Accept each command against the console layout the player actually saw.
         sync();
-        if (dirty) return false;
-        button.run(); sync(); dirty = true;
-        return true;
+        if (dirty) return;
+        const before = screenKey;
+        function settled() {
+          settling = false;
+          if (disposed) return;
+          sync(); dirty = true;
+          if (before !== screenKey) onScreenChange?.();
+        }
+        settling = true;
+        const outcome = button.run();
+        if (typeof outcome?.then === "function") outcome.then(settled,settled);
+        else settled();
       }
       function pauseAim() {
         dwellKey = "";
@@ -1546,9 +1573,9 @@
         // The next screen can put a different command under a stationary ray.
         if (lastControllerTransition && event.timeStamp-lastControllerTransition.time < 500 &&
             Math.hypot(...sub(ray.end,lastControllerTransition.end)) < .035) return;
-        const before = screenKey;
-        if (execute(ray.button) && before !== screenKey)
-          lastControllerTransition = {source:event.inputSource,time:event.timeStamp,end:ray.end};
+        execute(ray.button,() => {
+          lastControllerTransition = {source:event.inputSource,time:performance.now(),end:ray.end};
+        });
       });
       function frame(now,frameState) {
         if (disposed) return;

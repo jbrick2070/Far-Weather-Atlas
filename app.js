@@ -6,8 +6,7 @@
   const dialog = document.querySelector("#panel");
   const dialogContent = document.querySelector("#panel-content");
   const notice = document.querySelector("#notice");
-  // These keys keep progress and sound preferences from the original release.
-  const campaignKeys = { 1: "fallow-signal.campaign.v1", 2: "fallow-signal.campaign.v2" };
+  // These keys keep sound preferences from the original release.
   const soundKey = "fallow-signal.sound.v1";
   const musicKey = "far-weather-atlas.music.v1";
   const score = window.ExpeditionMusic;
@@ -15,7 +14,7 @@
   let atlas = null;
   let atlasLog = null;
   let releaseAtlasCanvas;
-  if (typeof game?.roll !== "function") {
+  if (typeof game?.roll !== "function" || !window.SaveSlots) {
     screen.textContent = "The campaign could not load. Reload the game or extract the complete download and open index.html again.";
     return;
   }
@@ -76,17 +75,15 @@
   function number(n) { return String(n).padStart(2, "0"); }
   function ended() { return state && ["lost","won"].includes(state.phase); }
 
-  let state = null;
-  let saveStatus = "";
+  const saves = window.SaveSlots.open({
+    storage: () => window.localStorage, restore: game.restore,
+    visit: window.SaveSlots.journal(() => window.indexedDB)
+  });
+  let state = saves.run;
+  let deciding = false;
   let sound = false;
   let music = false;
-  let observedKey = null;
-  let observedBytes = null;
-  let damagedKey = null;
-  const unavailable = "Saving is unavailable in this browser.";
-  refreshCampaign();
-  try { sound = localStorage.getItem(soundKey) === "on"; } catch { saveStatus = unavailable; }
-  try { music = localStorage.getItem(musicKey) === "on"; } catch { /* Use the session preference. */ }
+  readPreferences();
   score?.enable(music);
   let place = "deck";
   let panel = null;
@@ -98,41 +95,40 @@
   let vrRoll = null;
   let announcementTimer;
 
-  // Read both slots in priority order, even when a notification names the legacy slot.
-  function refreshCampaign() {
-    let key = campaignKeys[2];
-    let raw;
+  function readPreferences() {
     try {
-      raw = localStorage.getItem(key);
-      if (raw === null) {
-        key = campaignKeys[1];
-        raw = localStorage.getItem(key);
-      }
-    } catch {
-      saveStatus = unavailable;
-      return false;
-    }
-    if (raw === null) key = null;
-    if (key === observedKey && raw === observedBytes) return false;
-    observedKey = key;
-    observedBytes = raw;
-    let latest = null;
-    if (raw !== null) {
-      try {
-        const saved = JSON.parse(raw);
-        if (saved && campaignKeys[saved.version] === key) latest = game.restore(saved);
-      } catch { /* Keep unreadable bytes until a new launch. */ }
-      if (!latest) {
-        damagedKey = key;
-        saveStatus = "This save could not be loaded. Start a new expedition to replace it.";
-        return true;
-      }
-    }
-    const changed = Boolean(saveStatus) || JSON.stringify(latest) !== JSON.stringify(state);
-    damagedKey = null;
-    saveStatus = "";
-    state = latest;
-    return changed;
+      sound = localStorage.getItem(soundKey) === "on";
+      music = localStorage.getItem(musicKey) === "on";
+    } catch { /* Use the session preferences. The save status reports denied storage. */ }
+  }
+
+  const heldSaves = {
+    damaged: "The saved copy can no longer be read.",
+    conflict: "Another tab saved a different version of events.",
+    missing: "The saved copy was removed."
+  };
+  function saveMessage() {
+    const { kind, parked } = saves.status();
+    if (heldSaves[kind]) return `${heldSaves[kind]} Your progress is only in this tab.`;
+    if (kind === "unavailable") return "Saving is unavailable in this browser.";
+    if (kind === "parked") return "A newer save could not be read. This expedition still saves normally.";
+    if (kind === "unreadable") return parked
+      ? "The newest save could not be loaded. An earlier expedition is still saved."
+      : "This save could not be loaded. Start a new expedition to replace it.";
+    return "";
+  }
+  function runLabel(run) {
+    return `${labelSkill(run.specialty)} · ${run.log.length} of ${encounterCount} checks flown`;
+  }
+  // Both displays offer the same decision when storage disagrees with this tab.
+  function heldSave() {
+    const { kind, stored } = saves.status();
+    if (!heldSaves[kind]) return null;
+    const copies = [`This tab holds ${runLabel(state)}.`, stored && `The save holds ${runLabel(stored)}.`];
+    return {
+      title: "Choose which expedition to keep", body: [saveMessage(), ...copies].filter(Boolean).join(" "),
+      keep: "Save this expedition", discard: stored ? "Load the saved one" : "Discard this expedition"
+    };
   }
 
   function delivered(s) {
@@ -142,25 +138,15 @@
     atlasLog = log;
     atlas = log && atlasArt ? {map:atlasArt.create(log),start} : null;
   }
-  function persist(newState, newExpedition = false) {
-    state = newState;
+  // Effects of a decision this tab made. Restored and remote runs skip them.
+  function celebrate(launched) {
     vrRoll = vrOpen && (state.phase === "rescue" || state.phase === "result")
       ? { state, start: performance.now() } : null;
     if (state.phase === "result" && delivered(state)) {
       setAtlas(state.log,performance.now());
       score?.markVictory?.(state.last);
     }
-    if (newExpedition) score?.select(state,true);
-    const key = campaignKeys[state.version];
-    if (damagedKey && !newExpedition) return;
-    const bytes = JSON.stringify(state);
-    try {
-      localStorage.setItem(key, bytes);
-      observedKey = key;
-      observedBytes = bytes;
-      damagedKey = null;
-      saveStatus = "";
-    } catch { saveStatus = unavailable; }
+    if (launched) score?.select(state,true);
   }
   function chirp(freq = 300) {
     if (!sound) return;
@@ -196,8 +182,16 @@
       <div class="telemetry-note">${icon("ship")}${state ? labelSkill(state.specialty) + " aboard" : "Salvage skiff · starting loadout"}</div></div></aside>`;
   }
   function footer() {
-    const status = saveStatus || (state ? "Expedition saved on this device" : "Solo campaign · Progress saves on this device");
+    const status = saveMessage() || (state ? "Expedition saved on this device" : "Solo campaign · Progress saves on this device");
     return `<footer class="console-footer"><span>${icon("save")}${esc(status)}</span>${state && !ended() ? '<button data-act="restart">Restart expedition</button>' : ""}</footer>`;
+  }
+  function saveAlert() {
+    const held = heldSave();
+    if (held) return `<section class="save-alert page-panel" aria-labelledby="save-alert-title"><h2 class="section-title" id="save-alert-title">${esc(held.title)}</h2><p class="prose">${esc(held.body)}</p>
+      <div class="ending-actions">${button("save-keep",held.keep,"primary","save")}${button("save-discard",held.discard,"secondary")}</div></section>`;
+    if (!saves.status().parked) return "";
+    return `<section class="save-alert page-panel"><p class="prose">${esc(saveMessage())} ${esc(runLabel(saves.status().parked))}.</p>
+      <div class="ending-actions">${button("save-resume","Resume the earlier expedition","secondary","arrow")}</div></section>`;
   }
   function hero() {
     const corners = ["tl","tr","bl","br"].map(corner => '<i aria-hidden="true" class="frame-corner ' + corner + '"></i>').join("");
@@ -447,7 +441,8 @@
       frontStartedAt = performance.now() - (state.phase === "encounter" ? 0 : frontDuration);
     }
     score?.select(state);
-    screen.innerHTML = (place === "deck" ? deck() : place === "guide" ? guidePage() : logPage()) + footer();
+    const page = place === "guide" ? guidePage() : place === "log" ? logPage() : deck();
+    screen.innerHTML = saveAlert() + page + footer();
     mountAtlasCanvas();
     document.querySelectorAll(".main-nav button").forEach(b => {
       if (b.dataset.act === place) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
@@ -503,11 +498,14 @@
   function cockpitView() {
     const s = state || standby;
     const stats = [`Hull ${s.hull}/${s.maxHull}`,`Supplies ${s.supplies}/${s.maxSupplies}`,`Focus ${s.focus}/${s.maxFocus}`];
-    const saveNotice = saveStatus && (damagedKey ? "Unsaved · unreadable save" : "Saving unavailable");
+    const held = heldSave();
+    const saveKind = saves.status().kind;
+    const saveNotice = held ? "Unsaved · review" : saveKind === "unavailable" ? "Saving unavailable"
+      : saveKind === "unreadable" ? "Unreadable save" : "";
     const view = {
       eyebrow: "Expedition brief", title: "The Cinder Reach",
       body: "Find the source of the weather buoy’s signal and carry the storm warning to the shelters.",
-      stats, saveNotice, actions: [], music, sound,
+      stats, saveNotice, saveReview: Boolean(held), actions: [], music, sound,
       tools: {guide:glyphs.book,log:glyphs.route,music:glyphs.music,sound:glyphs.audio,mute:glyphs.mute,exit:glyphs.close,roll:glyphs.dice},
       scene: state ? state.sector : 0
     };
@@ -533,6 +531,10 @@
         actions:[...game.specialties.map(r=>act("crew-"+r.id,r.name,r.description,r.id)),act("close","Back")]};
     }
     const returnAction = act("deck",ended() ? "Return to debrief" : "Return to console");
+    if (place === "saves" && held) {
+      return {...view,compact:false,eyebrow:"Expedition record",title:held.title,body:held.body,
+        actions:[act("save-keep",held.keep),act("save-discard",held.discard),returnAction]};
+    }
     if (place === "guide") {
       const rules = guide.map(([id,title,copy]) => id === "focus" && state?.version !== 1
         ? "Spend Focus after a miss. Add a die to the same roll. Sixes can add up to two more faces."
@@ -547,7 +549,11 @@
       }
       return {...view,compact:false,eyebrow:"Expedition record",title:"Flight log",body:entries.join("\n") || "Awaiting first roll.",actions:[returnAction]};
     }
-    if (!state) return {...view,body:damagedKey ? `${view.body} ${saveStatus}` : view.body,actions:[act("launch","Launch expedition")]};
+    if (!state) {
+      const actions = [act("launch","Launch expedition")];
+      if (saves.status().parked) actions.push(act("save-resume","Resume the earlier expedition",runLabel(saves.status().parked)));
+      return {...view,body:[view.body,saveMessage()].filter(Boolean).join(" "),actions};
+    }
     if (atlas) view.atlas = atlas;
     if (ended()) {
       const victory = state.phase === "won";
@@ -599,6 +605,59 @@
       showDialog("vr");
     } finally { vrBusy = false; }
   }
+  function showSavedRun(message = "Expedition updated in another tab.") {
+    state = saves.run;
+    if (!state || place === "saves") place = "deck";
+    spendFocus = false;
+    closeDialog(); render();
+    announce(saveMessage() || message);
+  }
+  // A decision consumes dice only after the save module confirms that the run
+  // on screen is still the saved one. The headset waits for the same promise.
+  async function decide(work, launched = false) {
+    if (deciding) return;
+    deciding = true;
+    screen.setAttribute("aria-busy","true");
+    let outcome;
+    try { outcome = await work(); }
+    finally {
+      deciding = false;
+      screen.removeAttribute("aria-busy");
+    }
+    if (outcome.status !== "done") {
+      showSavedRun(outcome.status === "busy" ? "Another tab is saving. Nothing was rolled. Try again."
+        : "Expedition updated in another tab. Your last choice was not used.");
+      goTop();
+      return;
+    }
+    state = saves.run;
+    if (state !== outcome.run) { showSavedRun(); return; }
+    if (state) celebrate(launched);
+    if (launched || !state) { closeDialog(); place = "deck"; }
+    if (place === "saves") place = "deck";
+    spendFocus = false;
+    render();
+    if (state?.phase === "rescue") {
+      const heading = screen.querySelector("#rescue-heading");
+      heading?.focus();
+      if (window.matchMedia("(max-width: 740px)").matches) heading?.closest(".result-panel").scrollIntoView({block:"start"});
+    } else goTop();
+    if (state) announceTurn();
+    else announce(screen.querySelector("h1").textContent);
+  }
+  function transitionFor(id) {
+    if (id.startsWith("crew-") && panel === "crew") return () => game.create(id.slice(5),2);
+    if (id.startsWith("roll-") && state?.phase === "encounter") {
+      const choice = id.slice(5), focused = spendFocus;
+      return run => run.version === 1 ? game.resolve(run,choice,focused) : game.roll(run,choice);
+    }
+    if ((id === "rescue-spend" || id === "rescue-accept") && state?.phase === "rescue")
+      return run => game.rescue(run,id === "rescue-spend");
+    if (id === "advance" && state?.phase === "result") return game.advance;
+    if (id.startsWith("train-") && state?.phase === "upgrade") return run => game.upgrade(run,id.slice(6));
+    return null;
+  }
+  // Campaign decisions return a promise. Every other command finishes at once.
   function dispatch(id) {
     if (id === "music") {
       music = !music;
@@ -610,48 +669,28 @@
     }
     score?.gesture();
     if (id === "sound") {
-      sound = !sound; try { localStorage.setItem(soundKey,sound ? "on" : "off"); } catch {}
+      sound = !sound;
+      try { localStorage.setItem(soundKey,sound ? "on" : "off"); } catch { /* Keep the session preference. */ }
       soundControl(); chirp(365); return;
     }
     if (id === "vr") { enterVR(); return; }
     chirp();
     if (id === "close") { closeDialog(); return; }
-    if (["deck","log","guide"].includes(id)) {
+    if (["deck","log","guide","saves"].includes(id)) {
       closeDialog(); place = id; render(); goTop(); return;
     }
     if (id === "launch" || id === "restart" || /^sector-[0-2]$/.test(id)) {
       showDialog(id === "launch" ? "crew" : id); return;
     }
-    if (refreshCampaign()) {
-      if (!state) place = "deck";
-      spendFocus = false; closeDialog(); render(); goTop();
-      announce(saveStatus || "Expedition updated in another tab.");
-      return;
-    }
     if (id === "focus" && state?.version === 1 && state.phase === "encounter" && state.focus) {
+      if (saves.refresh()) { showSavedRun(); goTop(); return; }
       spendFocus = !spendFocus; render(); screen.querySelector("[data-act=focus]")?.focus({preventScroll:true});
       announce(spendFocus ? "Focus on. One extra die for this encounter." : "Focus off."); return;
     }
-    if (id.startsWith("crew-") && panel === "crew") {
-      persist(game.create(id.slice(5), 2), true); closeDialog(); place = "deck";
-    } else if (id.startsWith("roll-") && state?.phase === "encounter") {
-      const choice = id.slice(5);
-      persist(state.version === 1 ? game.resolve(state,choice,spendFocus) : game.roll(state,choice));
-    } else if ((id === "rescue-spend" || id === "rescue-accept") && state?.phase === "rescue") {
-      persist(game.rescue(state,id === "rescue-spend"));
-    } else if (id === "advance" && state?.phase === "result") {
-      persist(game.advance(state));
-    } else if (id.startsWith("train-") && state?.phase === "upgrade") {
-      persist(game.upgrade(state,id.slice(6)));
-    } else return;
-    spendFocus = false;
-    render();
-    if (state.phase === "rescue") {
-      const heading = screen.querySelector("#rescue-heading");
-      heading?.focus();
-      if (window.matchMedia("(max-width: 740px)").matches) heading?.closest(".result-panel").scrollIntoView({block:"start"});
-    } else goTop();
-    announceTurn();
+    if (id === "save-keep" || id === "save-discard") return decide(() => saves.settle(id === "save-keep"));
+    if (id === "save-resume") return decide(() => saves.resume());
+    const transition = transitionFor(id), seen = state, launch = id.startsWith("crew-");
+    if (transition) return decide(() => saves.change(seen,transition,{launch}),launch);
   }
 
   let lastRollClick = null;
@@ -691,19 +730,13 @@
   dialog.addEventListener("close",() => { if (!dialog.open) panel = null; });
   dialog.addEventListener("click",event => { if (event.target === dialog) closeDialog(); });
   window.addEventListener("storage",event => {
-    if (event.storageArea === localStorage && (event.key === musicKey || event.key === null)) {
-      music = event.newValue === "on";
+    if (event.storageArea !== localStorage) return;
+    if (event.key === null || event.key === musicKey || event.key === soundKey) {
+      readPreferences();
       score?.enable(music);
       soundControl();
     }
-    if (event.storageArea !== localStorage ||
-        (event.key !== null && !Object.values(campaignKeys).includes(event.key))) return;
-    if (refreshCampaign()) {
-      if (!state) place = "deck";
-      spendFocus = false;
-      closeDialog(); render();
-      announce(saveStatus || "Expedition updated in another tab.");
-    }
+    if (saves.owns(event.key) && saves.refresh()) showSavedRun();
   });
   document.querySelectorAll("[data-icon]").forEach(el=>{el.innerHTML = icon(el.dataset.icon);});
   async function describeVR() {

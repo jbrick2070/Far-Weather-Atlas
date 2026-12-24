@@ -1,0 +1,406 @@
+"use strict";
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const game = require("./game.js");
+const { open, journal, forked, names } = require("./save-slots.js");
+
+const face = n => () => (n - .5) / 6;
+const noDraw = () => assert.fail("A rejected command cannot consume dice.");
+const roll = (skill, n) => run => game.roll(run, skill, face(n));
+const rescue = (spend, n = 6) => run => game.rescue(run, spend, spend ? face(n) : noDraw);
+
+function device() {
+  const slots = new Map();
+  const box = {
+    slots, readable: true, writable: true, writes: [],
+    getItem(key) {
+      if (!box.readable) throw new DOMException("Denied", "SecurityError");
+      return slots.get(key) ?? null;
+    },
+    setItem(key, raw) {
+      if (!box.readable || !box.writable) throw new DOMException("Full", "QuotaExceededError");
+      box.writes.push(key);
+      slots.set(key, raw);
+    },
+    saved: version => JSON.parse(slots.get(names[version])),
+    put(run) { slots.set(names[run.version], JSON.stringify(run)); }
+  };
+  return box;
+}
+
+// A first-in, first-out commit journal shared by every tab of one device.
+function commitQueue() {
+  let tail = Promise.resolve(), latest;
+  function visit(work) {
+    const turn = tail.then(() => work(latest, commit => { latest = commit; }));
+    tail = turn.catch(() => {});
+    return turn;
+  }
+  visit.hold = () => { let free; tail = new Promise(resolve => { free = resolve; }); return free; };
+  visit.age = ms => { latest = { ...latest, at: latest.at-ms }; };
+  return visit;
+}
+// What a tab without IndexedDB gets: no turn-taking and no earlier commit.
+const unguarded = async work => work(null, () => {});
+const tab = (box, visit = unguarded) => open({ storage: () => box, restore: game.restore, visit });
+
+// Chrome gives each process its own copy of localStorage. A write reaches the
+// device at once and another tab's copy only when it is delivered.
+function processView(box) {
+  let copy = new Map(box.slots);
+  return {
+    getItem: key => copy.get(key) ?? null,
+    setItem(key, raw) { copy.set(key, raw); box.setItem(key, raw); },
+    deliver() { copy = new Map(box.slots); }
+  };
+}
+const started = (skill = "pilot", version = 2) => game.create(skill, version);
+
+test("damage to the newer slot never blocks or rewrites a healthy legacy run", async () => {
+  const box = device();
+  box.put(started("pilot", 1));
+  const a = tab(box);
+  box.slots.set(names[2], "{");
+  assert.equal(a.refresh(), true);
+  assert.equal(a.status().kind, "parked");
+  assert.equal(a.run.version, 1);
+  const made = await a.change(a.run, run => game.resolve(run, "pilot", false, face(6)));
+  assert.equal(made.status, "done");
+  assert.equal(box.saved(1).phase, "result");
+  assert.equal(box.slots.get(names[2]), "{", "A legacy save must leave the unreadable bytes alone");
+  box.slots.delete(names[2]);
+  a.refresh();
+  assert.equal(a.run, made.run, "Removing the damaged record cannot revert the run");
+  assert.deepEqual(tab(box).run, made.run);
+});
+
+test("an unreadable active slot keeps local progress until the player chooses", async () => {
+  for (const keep of [true, false]) {
+    const box = device();
+    const legacy = started("listener", 1);
+    box.put(legacy);
+    box.put(started());
+    const a = tab(box);
+    box.slots.set(names[2], "damaged");
+    assert.equal(a.refresh(), true);
+    assert.equal(a.status().kind, "damaged");
+    const played = await a.change(a.run, roll("pilot", 6));
+    assert.equal(played.status, "done");
+    assert.equal(box.slots.get(names[2]), "damaged", "Play cannot replace unreadable bytes without a decision");
+    assert.deepEqual(box.saved(1), legacy);
+    // A conflicting valid record arrives while the choice is still open.
+    box.put(started("rigger"));
+    a.refresh();
+    assert.equal(a.status().kind, "conflict");
+    assert.equal(a.status().stored.specialty, "rigger");
+    assert.equal(a.run, played.run);
+    assert.equal((await a.settle(keep)).status, "done");
+    assert.equal(a.status().kind, "saved");
+    assert.equal(a.run.specialty, keep ? "pilot" : "rigger");
+    assert.deepEqual(box.saved(2), a.run);
+    assert.deepEqual(box.saved(1), legacy);
+  }
+});
+
+test("the first visit parks a legacy run behind an unreadable new one until it is resumed or replaced", async () => {
+  const box = device();
+  const legacy = game.resolve(started("rigger", 1), "rigger", true, face(6));
+  box.put(legacy);
+  box.slots.set(names[2], JSON.stringify({ version: 1 }));
+  const a = tab(box);
+  assert.equal(a.run, null);
+  assert.equal(a.status().kind, "unreadable");
+  assert.deepEqual(a.status().parked, legacy);
+  assert.equal((await a.resume()).status, "done");
+  assert.deepEqual(a.run, legacy);
+  assert.equal(box.writes.length, 0);
+
+  const b = tab(box);
+  const launched = await b.change(null, () => started("listener"), { launch: true });
+  assert.equal(launched.status, "done");
+  assert.equal(box.saved(2).specialty, "listener");
+  assert.deepEqual(box.saved(1), legacy);
+});
+
+test("a healthy new record takes over unless this tab holds unsaved progress", async () => {
+  const box = device();
+  box.put(started("pilot", 1));
+  const a = tab(box);
+  box.put(started("listener"));
+  assert.equal(a.refresh(), true);
+  assert.equal(a.run.specialty, "listener");
+  const shown = a.run;
+  box.put(started("rigger", 1));
+  assert.equal(a.refresh(), false, "A legacy tab cannot change the active run");
+  assert.equal(a.run, shown);
+
+  box.writable = false;
+  const local = await a.change(a.run, roll("listener", 6));
+  assert.equal(local.status, "done");
+  assert.equal(a.status().kind, "unavailable");
+  box.writable = true;
+  box.put(started("pilot"));
+  a.refresh();
+  assert.equal(a.status().kind, "conflict");
+  assert.equal(a.run, local.run);
+  box.slots.clear();
+  a.refresh();
+  assert.equal(a.status().kind, "missing");
+  assert.equal(a.run, local.run, "Clearing storage cannot erase unsaved progress");
+});
+
+test("clearing both slots returns a saved run to launch and denied storage plays in memory", async () => {
+  const box = device();
+  box.put(started("pilot", 1));
+  box.put(started());
+  const a = tab(box);
+  box.slots.clear();
+  assert.equal(a.refresh(), true);
+  assert.equal(a.run, null);
+  assert.equal(a.status().kind, "saved");
+
+  box.readable = false;
+  const b = tab(box);
+  assert.equal(b.status().kind, "unavailable");
+  await b.change(null, () => started(), { launch: true });
+  await b.change(b.run, roll("pilot", 6));
+  assert.equal(b.run.phase, "result");
+  assert.equal(b.status().kind, "unavailable");
+  box.readable = true;
+  await b.change(b.run, game.advance);
+  assert.equal(b.status().kind, "saved");
+  assert.deepEqual(box.saved(2), b.run);
+});
+
+test("a settled choice is asked again when the record moves underneath it", async () => {
+  const box = device();
+  box.put(started());
+  const a = tab(box);
+  box.slots.set(names[2], "{");
+  a.refresh();
+  box.put(started("listener"));
+  assert.equal((await a.settle(true)).status, "stale");
+  assert.equal(box.saved(2).specialty, "listener");
+  assert.equal(a.status().kind, "conflict");
+});
+
+test("one rescue settles once in either order and the losing tab never rolls", async () => {
+  const pending = game.roll(started(), "pilot", face(1));
+  for (const [first, second] of [[true, false], [false, true]]) {
+    const box = device(), visit = commitQueue();
+    box.put(pending);
+    const a = tab(box, visit), b = tab(box, visit);
+    const free = visit.hold();
+    const winner = a.change(a.run, rescue(first));
+    const loser = b.change(b.run, run => (noDraw(), run));
+    assert.equal(second, !first);
+    free();
+    assert.equal((await winner).status, "done");
+    assert.equal((await loser).status, "stale");
+    assert.deepEqual(a.run, b.run);
+    assert.deepEqual(box.saved(2), a.run);
+    assert.equal(a.run.log.length, 1);
+    assert.equal(a.run.focus, first ? 1 : 2);
+    assert.equal(box.writes.length, 1);
+  }
+});
+
+test("restart, training, a legacy write and a clear cannot apply to an obsolete screen", async () => {
+  let crossing = started("rigger");
+  for (let i = 0; i < 3; i++) crossing = game.advance(game.roll(crossing, "rigger", face(6)));
+  const box = device(), visit = commitQueue();
+  box.put(crossing);
+  const a = tab(box, visit), b = tab(box, visit);
+  const [launched, trained] = await Promise.all([
+    a.change(a.run, () => started("listener"), { launch: true }),
+    b.change(b.run, run => game.upgrade(run, "rigger"))
+  ]);
+  assert.deepEqual([launched.status, trained.status], ["done", "stale"]);
+  assert.equal(b.run.specialty, "listener");
+
+  visit.age(60_000);
+  box.put(crossing);
+  const c = tab(box, visit), d = tab(box, visit);
+  const [train, restart] = await Promise.all([
+    c.change(c.run, run => game.upgrade(run, "pilot")),
+    d.change(d.run, () => started("listener"), { launch: true })
+  ]);
+  assert.deepEqual([train.status, restart.status], ["done", "stale"]);
+  assert.deepEqual(d.run.upgrades, ["pilot"]);
+
+  box.put(started("pilot", 1));
+  assert.equal((await c.change(c.run, roll("listener", 6))).status, "done");
+  assert.equal(box.saved(1).log.length, 0);
+
+  const free = visit.hold();
+  const acted = c.change(c.run, () => noDraw());
+  box.slots.clear();
+  free();
+  assert.equal((await acted).status, "stale");
+  assert.equal(c.run, null);
+});
+
+test("a tab outside the journal can fork a check, and the displaced tab keeps its copy", async () => {
+  const box = device();
+  box.put(game.roll(started(), "pilot", face(1)));
+  const a = tab(box), b = tab(box);
+  // Force the interleaving that an older build allows: B commits inside A's turn.
+  const accepted = await a.change(a.run, run => {
+    const spent = game.rescue(b.run, true, face(6));
+    b.change(b.run, () => spent);
+    return game.rescue(run, false, noDraw);
+  });
+  assert.equal(accepted.status, "done");
+  assert.equal(box.saved(2).last.decision, "accept");
+  assert.equal(b.run.last.decision, "spend");
+  b.refresh();
+  assert.equal(b.status().kind, "conflict");
+  assert.equal(b.run.last.decision, "spend");
+  assert.equal(b.status().stored.last.decision, "accept");
+  await b.settle(true);
+  a.refresh();
+  assert.equal(a.status().kind, "conflict", "The other tab is asked as well");
+});
+
+test("forks need a shared history while continuations and new expeditions do not count", () => {
+  const start = started();
+  const pending = game.roll(start, "pilot", face(1));
+  const accept = game.rescue(pending, false), spend = game.rescue(pending, true, face(6));
+  const next = game.advance(spend);
+  assert.equal(forked(accept, spend), true);
+  assert.equal(forked(pending, spend), false);
+  assert.equal(forked(next, spend), false);
+  assert.equal(forked(start, next), false);
+  assert.equal(forked(game.roll(next, "pilot", face(6)), game.roll(next, "pilot", face(5))), true);
+  assert.equal(forked(started("rigger"), spend), false);
+  assert.equal(forked(null, spend), false);
+  let crossing = started();
+  for (let i = 0; i < 3; i++) crossing = game.advance(game.roll(crossing, "pilot", face(6)));
+  assert.equal(forked(game.upgrade(crossing, "pilot"), game.upgrade(crossing, "rigger")), true);
+  assert.equal(forked(game.upgrade(crossing, "pilot"), crossing), false);
+});
+
+test("a tab whose storage view is behind cannot repeat a committed decision", async () => {
+  const pending = game.roll(started(), "pilot", face(1));
+  const box = device(), visit = commitQueue();
+  box.put(pending);
+  const storage = processView(box);
+  const a = tab(box, visit), b = tab(storage, visit);
+  assert.equal((await a.change(a.run, rescue(true))).status, "done");
+  assert.equal(JSON.parse(storage.getItem(names[2])).phase, "rescue", "The second view must lag for this test");
+  assert.equal((await b.change(b.run, noDraw)).status, "stale");
+  assert.deepEqual(b.run, a.run);
+  // Reading the old copy again is lag, not a rollback.
+  assert.equal(b.refresh(), false);
+  assert.deepEqual(b.run, a.run);
+  assert.equal((await b.change(b.run, game.advance)).status, "done");
+  assert.deepEqual(box.saved(2), b.run);
+  assert.equal(b.run.log.length, 1);
+
+  // Falling several commits behind is the same case.
+  a.refresh();
+  const c = tab(processView(box), visit);
+  await a.change(a.run, roll("pilot", 6));
+  await a.change(a.run, game.advance);
+  assert.equal((await c.change(c.run, noDraw)).status, "stale");
+  assert.deepEqual(c.run, a.run);
+});
+
+test("the journal never revives a cleared run or outranks a later outside write", async () => {
+  const box = device(), visit = commitQueue();
+  const a = tab(box, visit), b = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  b.refresh();
+  box.slots.clear();
+  for (const seen of [a, b]) {
+    assert.equal(seen.refresh(), true);
+    assert.equal(seen.run, null);
+  }
+  assert.equal((await b.change(null, () => started("listener"), { launch: true })).status, "done");
+  assert.equal(box.saved(2).specialty, "listener");
+
+  // An older build plays on while no current tab is open, then a new visit starts.
+  const older = game.roll(started("listener"), "listener", face(6));
+  box.put(older);
+  visit.age(60_000);
+  const c = tab(box, visit);
+  assert.equal((await c.change(c.run, game.advance)).status, "done");
+  assert.equal(c.run.log.length, 1);
+  box.slots.clear();
+  visit.age(60_000);
+  const d = tab(box, visit);
+  assert.equal((await d.change(null, () => started("rigger"), { launch: true })).status, "done");
+});
+
+// The parts of IndexedDB that the journal uses.
+function database({ opens = true, runs = true, fails = false } = {}) {
+  const box = { latest: undefined, opened: 0 };
+  box.open = () => {
+    box.opened++;
+    const request = {};
+    request.result = { close() {}, transaction() {
+      const transaction = {
+        abort() { queueMicrotask(() => transaction.onabort()); },
+        objectStore: () => ({
+          get() {
+            const read = { result: box.latest };
+            if (fails) transaction.abort();
+            else if (runs) queueMicrotask(() => {
+              let aborted = false;
+              const abort = transaction.abort;
+              transaction.abort = () => { aborted = true; abort(); };
+              read.onsuccess();
+              if (!aborted) queueMicrotask(() => transaction.oncomplete());
+            });
+            return read;
+          },
+          put(commit) { box.latest = commit; }
+        })
+      };
+      return transaction;
+    } };
+    if (opens) queueMicrotask(() => request.onsuccess());
+    return request;
+  };
+  return box;
+}
+
+test("the journal passes on the last commit and surfaces an illegal decision once", async () => {
+  const db = database(), visit = journal(() => db);
+  assert.equal(await visit((commit, record) => { record("first"); return commit; }), undefined);
+  assert.equal(await visit(commit => commit), "first");
+  assert.equal(db.opened, 1);
+  let runs = 0;
+  await assert.rejects(visit(() => { runs++; throw Error("illegal"); }), /illegal/);
+  assert.equal(runs, 1);
+});
+
+test("a missing or broken database still plays and a blocked one changes nothing", async t => {
+  const missing = [() => undefined, () => { throw new DOMException("No", "SecurityError"); }, () => database({ fails: true })];
+  for (const factory of missing) {
+    const box = device();
+    box.put(started());
+    const a = tab(box, journal(factory));
+    assert.equal((await a.change(a.run, roll("pilot", 6))).status, "done");
+    assert.equal(box.writes.length, 1);
+    let runs = 0;
+    await assert.rejects(a.change(a.run, () => { runs++; throw Error("illegal"); }), /illegal/);
+    assert.equal(runs, 1);
+  }
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settle = () => new Promise(setImmediate);
+  let work = 0;
+  const blocked = journal(() => database({ runs: false }))(() => { work++; });
+  await settle();
+  t.mock.timers.tick(4000);
+  assert.deepEqual(await blocked, { status: "busy" });
+  assert.equal(work, 0);
+
+  const wedged = journal(() => database({ opens: false }))(commit => { work++; return commit; });
+  await settle();
+  t.mock.timers.tick(4000);
+  assert.equal(await wedged, null);
+  assert.equal(work, 1);
+});

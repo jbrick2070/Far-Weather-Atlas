@@ -164,11 +164,18 @@
     window.FallowVR = {
       ...gameVR,
       enter(adapter) {
-        state.adapter = adapter;
-        return gameVR.enter(adapter);
+        const observed = { ...adapter, activate(id) {
+          const outcome = adapter.activate(id);
+          if (outcome) state.settled = outcome;
+          return outcome;
+        } };
+        state.adapter = observed;
+        return gameVR.enter(observed);
       }
     };
   };
+  // Campaign decisions wait for the save lock. Tests resume when they settle.
+  state.idle = async () => { await state.settled; await null; };
   state.step = (elapsed = 20) => {
     state.time += elapsed;
     if (state.ended) return;
