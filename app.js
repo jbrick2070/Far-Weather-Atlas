@@ -68,7 +68,8 @@
   function outline(markup) {
     return Array.from(markup.matchAll(/<(\w+) ([^>]*)\/>/g),([,shape,list]) => {
       const attributes = Object.fromEntries(Array.from(list.matchAll(/([\w-]+)="([^"]*)"/g),([,name,value]) => [name,value]));
-      if (shape === "path") return "M0 0" + attributes.d;
+      // A dot on the page is a very short thick line. The console has one line width, so it gets a ring.
+      if (shape === "path") return "M0 0" + attributes.d.replaceAll("h.1","m-.67 0a.72 .72 0 1 0 1.44 0a.72 .72 0 1 0-1.44 0m.77 0");
       const {x,y,width:w,height:h,cx,cy,r,rx = r || 0,ry = r} = Object.fromEntries(
         Object.entries(attributes).map(([name,value]) => [name,Number(value)]));
       if (shape === "rect") {

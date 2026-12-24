@@ -347,7 +347,7 @@ def check_headset_icons(browser):
     assert len(icons) == 15, icons
     for name, path in icons.items():
         drawing = drawings[names.get(name, name)]
-        result = rig.run(ICON_INK, [path, drawing.replace(' stroke-width="3"', "")])
+        result = rig.run(ICON_INK, [path, drawing])
         assert result["ink"] > 80, (name, "draws nothing", path)
         assert result["stray"] + result["missing"] <= .06 * result["ink"], (name, result)
     finish(rig)
