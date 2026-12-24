@@ -361,6 +361,54 @@ test("late and out-of-order deliveries never take a tab back to a settled decisi
   assert.equal(box.saved(2).log.length, 2);
 });
 
+test("an older record beside the newest number cannot undo a commit", async () => {
+  // Two tabs decide within milliseconds. Their records and numbers reach the
+  // device over separate channels, and the older record lands last.
+  for (const reader of ["first", "second", "visitor"]) for (const back of [1, 2]) {
+    const box = device(), visit = commitQueue(), records = [];
+    const a = tab(box, visit), b = tab(box, visit);
+    await a.change(null, () => started(), { launch: true });
+    records.unshift(box.slots.get(names[2]));
+    await a.change(a.run, roll("pilot", 1));
+    records.unshift(box.slots.get(names[2]));
+    b.refresh();
+    await b.change(b.run, rescue(true));
+    box.slots.set(names[2], records[back - 1]);
+    const late = { first: a, second: b, visitor: tab(box, visit) }[reader];
+    late.refresh();
+    if (!late.run.last) assert.equal((await late.change(late.run, noDraw)).status, "stale", reader);
+    assert.equal(late.run.last.decision, "spend", reader);
+    assert.equal((await late.change(late.run, game.advance)).status, "done");
+    assert.equal(box.saved(2).log.length, 1);
+    assert.equal(late.status().kind, "saved");
+  }
+});
+
+test("a record that an older build writes later is never mistaken for an old commit", async t => {
+  const box = device(), visit = commitQueue();
+  const a = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  await a.change(a.run, roll("pilot", 6));
+  await a.change(a.run, game.advance);
+  const elsewhere = game.roll(a.run, "rigger", face(6));
+  box.put(elsewhere);
+  a.refresh();
+  assert.deepEqual(a.run, elsewhere);
+  assert.equal((await a.change(a.run, game.advance)).status, "done");
+  assert.equal(a.run.log.length, 2);
+
+  // Its restart can even match an earlier launch, as long as that was not just now.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  await a.change(a.run, () => started(), { launch: true });
+  const launch = box.slots.get(names[2]);
+  t.mock.timers.tick(5100);
+  await a.change(a.run, roll("pilot", 6));
+  box.slots.set(names[2], launch);
+  a.refresh();
+  assert.equal(a.run.log.length, 0);
+  assert.equal((await a.change(a.run, roll("pilot", 6))).status, "done");
+});
+
 test("commit numbers keep rising after site data is cleared or the clock is set back", async () => {
   const box = device(), open = tab(box, commitQueue());
   for (const role of ["pilot", "rigger", "listener"]) await open.change(open.run, () => started(role), { launch: true });

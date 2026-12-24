@@ -5,6 +5,7 @@
 
   const names = { 1: "fallow-signal.campaign.v1", 2: "fallow-signal.campaign.v2" };
   const patience = 4000;
+  const overlap = 5000; // Writes from two tabs can only change places within a moment
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const rolled = entry => [entry.choiceId, entry.dice, entry.surges];
   const settled = entry => [...rolled(entry), entry.focusSpent, entry.decision, entry.bonus];
@@ -93,11 +94,16 @@
     let hold = null;       // "damaged", "conflict" or "missing" while this run waits for the player
     let unsaved = false;   // The last write failed, so storage is behind this run
     let denied = false;    // The browser refused even to read
-    // Every commit gets a higher number, written after its record. Another tab's
-    // writes arrive in order, so the number shows how far localStorage has come.
+    // Every commit gets a higher number, written after its record. One tab's writes
+    // arrive in order, so the number shows how far localStorage has come. Writes
+    // from two tabs can still change places and leave an older record beside the
+    // newest number. The journal therefore keeps the records that each commit
+    // has just replaced. A record found there is old. Any other is an outside write.
     let shown = 0;         // The number that localStorage held at the last look
     let known = 0;         // The newest commit that this run already includes
     let floor = 0;         // Storage with a lower number is out of date
+    let replaced = [];     // Commits from the moment before the newest known one
+    const isOld = raws => replaced.some(commit => same(commit.raws, raws));
     const opened = Date.now();
     const contents = () => versions.map(version => slots[version].raw);
 
@@ -139,12 +145,14 @@
       reconcile();
     }
 
-    // Read storage, then check it against the last commit. A higher number means
-    // that this tab's view of localStorage is behind. Otherwise any difference was
-    // written later by something outside the journal, and storage is right.
+    // Read storage, then check it against the last commit. This tab is behind if it
+    // has not seen that commit or holds a record that the commit replaced. Any other
+    // difference was written later outside the journal, and storage is right.
     function catchUp(commit) {
       refresh();
-      if (!(commit?.at > known) || commit.raws?.length !== versions.length) return;
+      if (!(commit?.at >= known) || commit.raws?.length !== versions.length) return;
+      replaced = commit.replaced || [];
+      if (commit.at === known && !isOld(contents())) return;
       known = floor = commit.at;
       adopt(commit.raws);
     }
@@ -157,7 +165,8 @@
         denied = false;
         if (!number && shown) floor = 0; // Storage was cleared
         shown = Number.isSafeInteger(number) ? number : 0;
-        if (shown >= floor) {
+        const swapped = shown === known && Date.now() - known < overlap && isOld(raws);
+        if (shown >= floor && !swapped) {
           floor = shown;
           known = Math.max(known, shown);
           adopt(raws);
@@ -166,7 +175,7 @@
       return before[0] !== run || before[1] !== hold || before[2] !== status().kind;
     }
 
-    function write(record) {
+    function write(commit, record) {
       const raw = JSON.stringify(run);
       try {
         storage().setItem(keys[run.version], raw);
@@ -177,7 +186,9 @@
       try {
         storage().setItem(counter, String(at));
         shown = known = floor = at;
-        record({ raws: contents(), at });
+        replaced = (commit ? [{ raws: commit.raws, at: commit.at }, ...commit.replaced || []] : [])
+          .filter(old => at - old.at < overlap && !same(old.raws, contents())).slice(0, 8);
+        record({ raws: contents(), at, replaced });
       } catch { floor = shown; } // The save is whole. Other tabs read it as an outside write.
     }
 
@@ -189,7 +200,7 @@
         if (run !== seen || (hold && hold !== held)) return { status: "stale" };
         run = transition(seen);
         if (launch) hold = null;
-        if (!hold) write(record);
+        if (!hold) write(commit, record);
         return { status: "done", run };
       });
     }
@@ -202,7 +213,7 @@
         catchUp(commit);
         if (!hold || slots !== seen) return { status: "stale" };
         hold = null;
-        if (keep) write(record);
+        if (keep) write(commit, record);
         else { unsaved = false; run = stored(); }
         return { status: "done", run };
       });
