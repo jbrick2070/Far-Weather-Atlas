@@ -4,6 +4,8 @@
 
 Keep the integrated build for development. Fix unintended rolls and lost progress before a release. For the next feature sprint, give players enough information to understand their choices, then test whether a second training path can compete. The exact model makes a strong case for testing that change before building more encounters.
 
+> Later the same day, every ticket below was implemented. The [implementation report](IMPLEMENTATION-REPORT.md) has the results. This review, both sprint plans and their line links describe commit `4980e98`.
+
 [Repair sprint](REPAIRS.md) · [Feature sprint](FEATURES.md) · [Existing ferry design](../../SPRINT-PLAN.md) · [Earlier cockpit design](../vr-review/PLAN.md)
 
 ## What made it onto main

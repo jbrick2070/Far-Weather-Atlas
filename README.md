@@ -20,14 +20,16 @@ npm start
 
 Open [the local game](http://127.0.0.1:4173/). You can choose another port with `npm start -- --port 8080`. The hosted link, local file, and each local port have separate saves. No dependency installation is needed.
 
+When you play from a server, the line at the foot of the page tells you once every picture and recording is loaded. That tab then plays on without the server. A reload needs it again.
+
 ## Playing a turn
 
 - Each approach names the tested skill, its target, and the risk. Select an approach to roll immediately. Your specialty begins with three dice and the other two skills begin with two.
 - Add the six-sided dice and meet or beat the target. A six on the first die earns a bonus roll. Another six on that bonus roll earns one more.
-- On a miss, the console shows how far short you rolled. Choose **Spend 1 Focus** to add a die, or **Accept miss** to save the charge. Each six on the Focus die adds another roll, up to two extra rolls. You can spend once per check. Train one skill and regain one Focus at each sector crossing, up to two charges.
+- On a miss, the console shows how far short you rolled and the chance that one Focus covers it. Choose **Spend 1 Focus** to add a die, or **Accept miss** to save the charge. Each six on the Focus die adds another roll, up to two extra rolls. You can spend once per check. Train one skill and regain one Focus at each sector crossing, up to two charges. Each training choice shows your chance at the final check before and after the new die.
 - At the ferry, all three hands make it aboard. How you bring them across can earn you a station sketch, a hand at the receiver or a crew who knows your lamp signals. At the station, the affected approach shows how that help changes its target.
 - Hull keeps the skiff flying. When supplies cannot cover a loss, the shortfall damages the hull. Reach the station and pass the final check to warn the shelters.
-- The game saves after each roll, Focus decision, advance and training choice. If you leave with a miss pending, the same dice will be waiting when you return. Reopen the same address in the same browser to resume. The flight log records the current expedition. Choosing a specialty for another run starts a new record.
+- The game saves after each roll, Focus decision, advance and training choice. If you leave with a miss pending, the same dice will be waiting when you return. Reopen the same address in the same browser to resume. The flight log records each check in the current expedition: the dice, the Focus decision, the reason for the target and what you carried forward. Choosing a specialty for another run starts a new record.
 
 An expedition begun in the original release resumes with its original targets and **Use focus** toggle. The field guide follows the rules for the active expedition.
 
@@ -64,4 +66,14 @@ npm run test:release
 
 ## Development
 
-See the [repository review and test results](docs/review/README.md), [repair sprint](docs/review/REPAIRS.md) and [feature sprint](docs/review/FEATURES.md). The earlier ferry and cockpit plans are design records.
+The [implementation report](docs/review/IMPLEMENTATION-REPORT.md) covers the current build: what changed, what was measured and what still needs a headset or a player. It follows the [repository review](docs/review/README.md), [repair sprint](docs/review/REPAIRS.md) and [feature sprint](docs/review/FEATURES.md). The earlier ferry and cockpit plans are design records.
+
+| Path | Purpose |
+| --- | --- |
+| `game.js` | Rules, exact odds and save replay, with no page code |
+| `flight-record.js` | The guide, log entries and odds in words, shared by the page and the headset |
+| `save-slots.js` | Saves, damaged copies and decisions shared between tabs |
+| `app.js`, `vr.js` | The page and the seated cockpit |
+| `tools/balance` | Independent dice and campaign models. `node tools/balance/experiments.cjs` measures rules that the game does not have |
+| `prototypes` | Playtest copies with an experimental rule and their own saves. The game never loads them |
+| `docs/review/PLAYTEST.md` | A comprehension test with two fixed flights. Nobody has run it yet |
