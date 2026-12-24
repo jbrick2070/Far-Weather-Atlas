@@ -2,6 +2,9 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { runInNewContext } = require("node:vm");
 const game = require("./game.js");
 const legacy = require("./test/fixtures/campaign-v1.json");
 const { poolDistribution, passChance } = require("./tools/balance/dice.cjs");
@@ -88,6 +91,152 @@ test("a pending ferry roll can be resumed and settled exactly once in either dir
     let station = after;
     while (game.encounter(station).id !== "broadcast") station = finishTurn(station);
     assert.equal(game.preview(roundTrip(station), "rigger").target, result.last.success ? 16 : 17);
+  }
+});
+
+test("approach cards show only the room left for rewards and split unpaid supply costs", () => {
+  const start = game.create("rigger", 2);
+  const coils = finishTurn(start);
+  const wind = game.preview(coils, "rigger");
+  assert.equal(wind.hit.suppliesDelta, 1);
+  assert.match(wind.stakes, /\+1 supply\b/);
+  const ferry = finishTurn(coils);
+  assert.equal(ferry.supplies, wind.hit.supplies);
+  assert.equal(ferry.log.at(-1).suppliesDelta, wind.hit.suppliesDelta);
+  assert.match(game.preview(ferry, "pilot").stakes, /sketch \(hold full\)/);
+  assert.match(game.preview(ferry, "rigger").stakes, /receiver \(hull full\)/);
+
+  const low = finishTurn(finishTurn(start, "rigger", false), "listener", false);
+  const bridge = game.preview(low, "rigger");
+  assert.deepEqual(bridge.miss, { hull: 5, supplies: 0, hullDelta: -1, suppliesDelta: -1,
+    shortfall: 1, wrecked: false });
+  assert.match(bridge.stakes, /costs 1 supply and 1 hull/);
+  assert.equal(bridge.endsOnMiss, false);
+  assert.equal(bridge.acceptDetail, "Lose 1 supply and 1 hull. Keep your Focus.");
+  const missed = roundTrip(finishTurn(low, "rigger", false));
+  assert.equal(missed.hull, bridge.miss.hull);
+  assert.equal(missed.supplies, bridge.miss.supplies);
+});
+
+test("a pending Pressure Line miss warns of a wreck before and after reload", () => {
+  let state = game.create("pilot", 2);
+  for (const skill of ["rigger", "pilot", "rigger", "pilot", "pilot"]) {
+    state = finishTurn(state, skill, false);
+  }
+  assert.equal(game.encounter(state).id, "front");
+  assert.deepEqual([state.hull, state.supplies, state.focus], [1, 0, 2]);
+  const check = game.preview(state, "listener");
+  assert.match(check.stakes, /costs 1 hull\. A miss wrecks the skiff/);
+  assert.deepEqual(check.miss, { hull: 0, supplies: 0, hullDelta: -1, suppliesDelta: 0,
+    shortfall: 2, wrecked: true });
+  assert.equal(check.endsOnMiss, true);
+  assert.equal(check.acceptDetail, "Accepting this miss wrecks the skiff. No supplies remain.");
+  const pending = roundTrip(game.roll(state, "listener", sameFace(1)));
+  assert.deepEqual(game.preview(pending, pending.pending.choiceId), check);
+  assert.deepEqual(pending.pending, { choiceId: "listener", dice: [1, 1], surges: [] });
+  assert.equal(pending.log.length, 5);
+  const accepted = roundTrip(game.rescue(pending, false, noDraw));
+  assert.equal(accepted.last.hullDelta, check.miss.hullDelta);
+  assert.equal(accepted.last.suppliesDelta, check.miss.suppliesDelta);
+  assert.equal(game.advance(accepted).phase, "lost");
+  const saved = roundTrip(game.rescue(pending, true, faces(6, 2)));
+  assert.equal(saved.hull, 1);
+  assert.equal(saved.log.length, 6);
+  assert.equal(game.advance(saved).phase, "upgrade");
+  assert.equal("acceptDetail" in saved.last, false);
+  assert.equal("miss" in saved.last, false);
+});
+
+function openConsole(first) {
+  const slot = "fallow-signal.campaign.v" + first.version;
+  const writes = [];
+  const localStorage = {
+    getItem(key) { return key === slot ? writes.at(-1) ?? JSON.stringify(first) : null; },
+    setItem(key, bytes) { assert.equal(key, slot); writes.push(bytes); }
+  };
+  // Drive the real delegated click listener and inspect the same adapter the headset receives.
+  let onClick, cockpitView;
+  const screen = { querySelector() { return null; }, focus() {}, addEventListener() {} };
+  const document = {
+    querySelector(id) { return id === "#screen" ? screen : { setAttribute() {}, addEventListener() {} }; },
+    querySelectorAll() { return []; },
+    addEventListener(type, listener) { if (type === "click") onClick = listener; }
+  };
+  const window = {
+    FallowGame: game, addEventListener() {}, scrollTo() {}, isSecureContext: true,
+    FallowVR: { supported: () => true, enter(adapter) { cockpitView = adapter.view; } }
+  };
+  runInNewContext(readFileSync(join(__dirname, "app.js"), "utf8"), {
+    window, document, localStorage, navigator: { xr: {} }, setTimeout(fn) { fn(); }, clearTimeout() {}
+  });
+  const click = act => onClick({ preventDefault() {}, target: { closest: () => ({ dataset: { act } }) } });
+  return { screen, writes, click, cockpit() { click("vr"); return cockpitView(); } };
+}
+
+test("opening the desktop flight log shows the first pending roll without settling it", () => {
+  const first = game.roll(game.create("pilot", 2), "pilot", faces(1, 3, 2));
+  const { screen, writes, click } = openConsole(first);
+  click("log");
+  assert.match(screen.innerHTML, /Focus decision pending/);
+  assert.match(screen.innerHTML, /Catch its orbit/);
+  assert.match(screen.innerHTML, /<b>6<\/b> \/ target 8/);
+  assert.doesNotMatch(screen.innerHTML, /Awaiting first roll|Failed|Passed/);
+  click("deck");
+  assert.equal(writes.length, 0);
+  click("rescue-accept");
+  click("log");
+  assert.equal(writes.length, 1);
+  assert.deepEqual(JSON.parse(writes[0]), game.rescue(first, false, noDraw));
+  assert.equal(screen.innerHTML.match(/<details /g).length, 1);
+  assert.match(screen.innerHTML, /Failed/);
+  assert.doesNotMatch(screen.innerHTML, /Focus decision pending/);
+});
+
+function trainingDetails(crossing) {
+  const { screen, writes, cockpit } = openConsole(crossing);
+  const { actions } = cockpit();
+  assert.equal(writes.length, 0);
+  assert.equal(actions.length, 3);
+  return Object.fromEntries(actions.map(({ id, detail }) => {
+    const skill = id.slice("train-".length);
+    const trained = game.upgrade(crossing, skill);
+    assert.ok(detail.startsWith(`${crossing.skills[skill]} dice → ${trained.skills[skill]} dice.`));
+    assert.ok(screen.innerHTML.replaceAll("&#39;", "'").includes(detail), "Desktop and cockpit training forecasts must agree");
+    return [skill, detail];
+  }));
+}
+
+test("both crossings show projected dice and the earned iris and final targets on the right skills", () => {
+  for (const [ferry, iris, irisChange, final] of [
+    ["pilot", "pilot", "13 → 10", "rigger"],
+    ["rigger", "listener", "10 → 8", "listener"],
+    ["listener", "listener", "10 → 8", "pilot"]
+  ]) {
+    const first = game.advance(game.roll(ferryEncounter(), ferry, sameFace(6)));
+    const front = finishTurn(finishTurn(game.upgrade(first, "rigger")));
+    const second = game.advance(game.roll(front, "rigger", sameFace(6)));
+    for (const crossing of [first, second]) {
+      const details = trainingDetails(crossing);
+      assert.ok(details[iris].includes("Iris target " + irisChange));
+      assert.match(details[final], /Final target 17 → 16\. The ferry/);
+      for (const other of skills.filter(skill => skill !== final)) assert.match(details[other], /Final target 17\.$/);
+    }
+  }
+});
+
+test("training reflects collar damage and repair while legacy runs retain the original final target", () => {
+  const first = game.advance(game.rescue(game.roll(ferryEncounter(), "pilot", sameFace(1)), false, noDraw));
+  assert.match(trainingDetails(first).pilot, /Iris target 13 → 15\. The cracked collar.*repair it at the workshop/);
+  const tender = finishTurn(game.upgrade(first, "pilot"));
+  for (const repair of [false, true]) {
+    const front = finishTurn(tender, "rigger", repair);
+    const second = game.advance(game.roll(front, "pilot", sameFace(6)));
+    const { pilot } = trainingDetails(second);
+    assert.match(pilot, repair ? /Iris target 13\. Collar repaired/ : /Iris target 13 → 15\. The cracked collar/);
+    assert.doesNotMatch(pilot, /repair it at the workshop/);
+  }
+  for (const text of Object.values(trainingDetails(legacy.saves.beforeTraining))) {
+    assert.match(text, /Iris target \d+\. Final target 14\.$/);
   }
 });
 
@@ -199,6 +348,7 @@ test("no-Focus misses settle immediately and both failure routes remain resumabl
   assert.equal(littleHull.phase, "lost");
   assert.equal(roundTrip(littleHull).hull, 0);
   const lethal = nextScene(ferry);
+  assert.equal(game.preview(lethal, "rigger").acceptDetail, "Accepting this miss wrecks the skiff.");
   const savingRoll = game.roll(lethal, "rigger", faces(3, 5));
   assert.equal(savingRoll.hull, 1);
   const repaired = roundTrip(game.rescue(savingRoll, true, faces(1)));
@@ -207,6 +357,15 @@ test("no-Focus misses settle immediately and both failure routes remain resumabl
 
   state = game.create("listener", 2);
   while (game.encounter(state).id !== "broadcast") state = finishTurn(state, "listener");
+  for (const skill of skills) {
+    const check = game.preview(state, skill);
+    assert.equal(check.miss.wrecked, false);
+    assert.equal(check.endsOnMiss, true);
+    assert.equal(check.acceptDetail, "Accepting ends the expedition.");
+    assert.match(check.stakes, /A miss ends the expedition/);
+    const accepted = game.rescue(roundTrip(game.roll(state, skill, sameFace(1))), false, noDraw);
+    assert.equal(game.advance(accepted).phase, "lost");
+  }
   const finalMiss = roundTrip(game.rescue(game.roll(state, "listener", sameFace(1)), true, faces(1)));
   assert.equal(finalMiss.last.success, false);
   assert.ok(roundTrip(game.advance(finalMiss)).hull > 0);

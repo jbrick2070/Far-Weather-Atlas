@@ -35,7 +35,11 @@ An expedition begun in the original release resumes with its original targets an
 
 Open the playable HTTPS link in your headset browser and select **Enter VR**. A wired or wireless PC headset can also use the local game in a WebXR-capable desktop browser.
 
-Stay seated. Aim a controller ray at the cockpit panel and press select. With no input controller, look at a button until its dwell indicator fills. Use the page controls to read longer reports or see more choices. **Exit VR** returns to the desktop console at the same point in the expedition.
+Stay seated. Aim a controller ray at the cockpit panel and press select. With no input controller, look at the **Roll** key on the buoy's console or at a highlighted action label until its dwell indicator fills. Look away after a selection to start a new one. **Guide** and **Log** open the flight rules and your recorded checks. **Exit VR** returns to the desktop console at the same point in the expedition.
+
+During current-rules checks, the large roll gauge on the right shows the total and target. The needle reaches the center mark when the roll meets the target.
+
+A successful Pilot recovery at the Silent Buoy takes the pouch off its hook. Each way of delivering the final warning leaves a different mark outside the cockpit.
 
 ## Tests
 
@@ -44,3 +48,5 @@ npm test
 ```
 
 The tests cover original saves, ferry outcomes, pending and settled Focus decisions, dice, resource loss, training, campaign endings and recovery when a headset session closes during startup.
+
+With Python Playwright and its Chromium browser installed, run `python test/vr-browser.py` to exercise the offline campaign through simulated headset input. Add `--capture-dir` with a directory to save both-eye renders for review.
