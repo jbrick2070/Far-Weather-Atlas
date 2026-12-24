@@ -112,10 +112,17 @@ test("invalid commands and inconsistent save histories cannot advance a run", ()
   assert.throws(() => game.advance(start));
   assert.throws(() => game.upgrade(start, "pilot"));
   assert.throws(() => game.resolve(start, "other"));
+  for (const value of [-.01, 1, NaN]) assert.throws(() => game.resolve(start, "pilot", false, () => value), /Random value/);
+  assert.equal(game.resolve(start, "pilot", undefined, sameFace(4)).last.focusSpent, 0);
+  assert.deepEqual(game.resolve(start, "pilot", false, () => 0).last.dice, [1, 1], "Zero is a legal random value");
+  assert.equal(game.pool({ ...start, focus: 0 }, "pilot", true), 2);
   const first = game.resolve(start, "pilot", true, sameFace(6));
   const second = game.resolve(game.advance(first), "pilot", true, sameFace(4));
   assert.throws(() => game.resolve(game.advance(second), "pilot", true));
-  for (const edited of [null, {}, { ...first, version: 2 }, { ...first, phase: "won" },
+  for (const edited of [null, {}, { ...first, version: 2 }, { ...first, version: 3 }, { ...first, phase: "won" },
+    { ...first, specialty: "cook" }, { ...first, log: {} }, { ...first, upgrades: {} },
+    { ...first, log: Array(10).fill(first.last) }, { ...first, upgrades: ["pilot", "pilot", "pilot"] },
+    { ...first, log: [{ ...first.last, dice: [6, 2.5, 6] }] },
     { ...first, node: 2 }, { ...first, upgrades: ["pilot"] },
     { ...first, log: [{ ...first.last, surges: [] }] },
     { ...first, log: [{ ...first.last, dice: [0, 2, 2] }] }]) {

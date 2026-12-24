@@ -179,8 +179,7 @@
         if (run !== seen || (hold && hold !== held)) return { status: "stale" };
         run = transition(seen);
         if (launch) hold = null;
-        if (hold) unsaved = true;
-        else write(record);
+        if (!hold) write(record);
         return { status: "done", run };
       });
     }

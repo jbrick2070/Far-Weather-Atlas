@@ -205,7 +205,12 @@ def check_without_journal(browser):
     print("PASS play without IndexedDB and a recoverable copy after an outside write")
 
 
-COUNT_DRAWS = """value => { window.draws = 0; Math.random = () => { window.draws++; return value; }; }"""
+COUNT_DRAWS = """value => {
+  window.draws = 0;
+  Math.random = () => { window.draws++; return value; };
+  window.presses = [];
+  window.addEventListener('click', event => { if (event.detail) window.presses.push(event.timeStamp); }, true);
+}"""
 CROSSING = """game => {
   let run = game.create('pilot', 2);
   for (let i = 0; i < 3; i++) run = game.advance(game.roll(run, 'pilot', () => .95));
@@ -291,18 +296,26 @@ def check_double_click(browser):
             press = page.touchscreen.tap if touch else page.mouse.click
             for before, after, start, value in OVERLAPS:
                 for pause in (0, 250):
-                    open_at(page, start, value, before, after)
-                    page.locator(f"[data-act={before}]").wait_for()
-                    press(*SPOT)
-                    settle(page)
-                    page.locator(f"[data-act={after}]").wait_for()
-                    once = progress(page)
-                    page.wait_for_timeout(pause)
-                    press(SPOT[0] + (12 if touch else 3), SPOT[1])
-                    page.wait_for_timeout(60)
-                    settle(page)
                     where = (before, after, "touch" if touch else "mouse", pause)
-                    assert progress(page) == once, (*where, "one gesture ran two commands")
+                    # On a busy computer the presses can arrive too far apart to be one gesture.
+                    # Only an attempt inside the game's own 500 ms counts, and one must succeed.
+                    gaps = []
+                    while not gaps or gaps[-1] >= 500:
+                        assert len(gaps) < 8, (*where, "the presses never arrived as one gesture", gaps)
+                        open_at(page, start, value, before, after)
+                        page.locator(f"[data-act={before}]").wait_for()
+                        press(*SPOT)
+                        settle(page)
+                        page.locator(f"[data-act={after}]").wait_for()
+                        once = progress(page)
+                        page.wait_for_timeout(pause)
+                        press(SPOT[0] + (12 if touch else 3), SPOT[1])
+                        page.wait_for_timeout(60)
+                        settle(page)
+                        gaps.append(page.evaluate("presses.at(-1) - presses.at(-2)"))
+                    if len(gaps) > 1:
+                        print(f"Repeated {where} after gaps of {[round(gap) for gap in gaps[:-1]]} ms")
+                    assert progress(page) == once, (*where, gaps[-1], "one gesture ran two commands")
                 page.wait_for_timeout(950)
                 press(*SPOT)
                 page.wait_for_function(

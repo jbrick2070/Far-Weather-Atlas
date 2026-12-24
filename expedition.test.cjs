@@ -327,6 +327,19 @@ test("training reflects collar damage and repair while legacy runs retain the or
   }
 });
 
+test("only a cracked docking collar turns the spare plate into a collar repair", () => {
+  for (const ferry of skills) for (const passed of [false, true]) {
+    const check = game.roll(ferryEncounter(), ferry, sameFace(passed ? 6 : 1));
+    const settled = check.phase === "rescue" ? game.rescue(check, false, noDraw) : check;
+    const tender = finishTurn(game.upgrade(game.advance(settled), "pilot"));
+    assert.equal(game.encounter(tender).id, "tender");
+    for (const skill of skills) {
+      const repairs = skill === "rigger" && ferry === "pilot" && !passed;
+      assert.equal(/docking collar/.test(game.preview(tender, skill).stakes), repairs, [ferry, passed, skill].join(" "));
+    }
+  }
+});
+
 test("all ferry histories match the engine, model and actual iris and relay resolutions", () => {
   // Iris and finale targets are always ordered Pilot, Rigger, Listener.
   const cases = [
@@ -470,6 +483,8 @@ test("v2 replay rebuilds display data and rejects impossible rolls, decisions an
     { ...pending, pending: { ...pending.pending, surges: [2] } },
     { ...pending, pending: { ...pending.pending, dice: [6,1], surges: [] } },
     { ...pending, pending: { ...pending.pending, choiceId: "missing" } },
+    { ...pending, pending: { ...pending.pending, decision: "accept" } },
+    { ...pending, pending: { ...pending.pending, bonus: [] } }, { ...pending, pending: null },
     { ...pending, sector: 1 }, { ...pending, upgrades: ["pilot"] },
     { ...result, pending: pending.pending },
     editEntry({ decision: "none", bonus: [] }), editEntry({ decision: "accept", bonus: [3] }),
@@ -480,6 +495,11 @@ test("v2 replay rebuilds display data and rejects impossible rolls, decisions an
   const forged = editEntry({ target: 1, focusSpent: 0, text: "wrong", total: 0, success: false, reason: "wrong" });
   assert.deepEqual(game.restore({ ...forged, hull: 99, last: {} }), result);
   assert.throws(() => game.resolve(start, "pilot"));
-  assert.throws(() => game.roll(game.create("pilot", 1), "pilot"));
+  const passed = game.roll(start, "listener", sameFace(6));
+  assert.equal(game.restore({ ...passed, log: [{ ...passed.log[0], bonus: [3] }] }), null);
+  assert.equal(game.restore({ ...passed, log: [{ ...passed.log[0], decision: "spend" }] }), null);
+  assert.throws(() => game.roll(game.create("pilot", 1), "pilot"), /Choose an approach/);
+  assert.throws(() => game.roll(pending, "pilot", noDraw), /Choose an approach/);
+  assert.throws(() => game.rescue({ ...pending, focus: 0 }, true, noDraw), /no check to rescue/);
   assert.throws(() => game.rescue(start, true, noDraw));
 });

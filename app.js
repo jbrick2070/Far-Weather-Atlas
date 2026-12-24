@@ -147,7 +147,7 @@
       ? { state, start: performance.now() } : null;
     if (state.phase === "result" && delivered(state)) {
       setAtlas(state.log,performance.now());
-      score?.markVictory?.(state.last);
+      score?.markVictory(state.last);
     }
     if (launched) score?.select(state,true);
   }
@@ -323,8 +323,9 @@
     return `<div class="roll-line"><span class="dice">${[...base,...surges].join("")}${focus.length ? `<span class="dice-source">Focus</span>${focus.join("")}` : ""}</span><span class="roll-total"><b>${last.total}</b> / target ${last.target}</span></div>${reason ? `<p class="cause">${esc(reason)}</p>` : ""}`;
   }
   function continueLabel() {
-    if (state.hull === 0 || (state.sector === 2 && state.node === 2)) return "View debrief";
-    return state.node === 2 ? "Enter sector crossing" : "Next encounter";
+    const lastInSector = state.node === sectors[state.sector].encounters.length - 1;
+    if (state.hull === 0 || (lastInSector && state.sector === sectors.length - 1)) return "View debrief";
+    return lastInSector ? "Enter sector crossing" : "Next encounter";
   }
   function resultPhase() {
     const last = state.last;
@@ -581,7 +582,7 @@
     if (state.phase === "rescue") {
       const check = pendingCheck();
       return {...view,rescue:true,eyebrow:heading,title:"Spend Focus?",body:`${check.label}. ${check.shortfall} short. ${state.focus} Focus left.`,
-        roll:check, actions:[act("rescue-spend","Spend 1 Focus","Add a die to this roll."),act("rescue-accept","Accept miss",check.acceptDetail || check.stakes)]};
+        roll:check, actions:[act("rescue-spend","Spend 1 Focus","Add a die to this roll."),act("rescue-accept","Accept miss",check.acceptDetail)]};
     }
     if (state.phase === "result") {
       const l = state.last;

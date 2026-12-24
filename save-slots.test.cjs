@@ -274,6 +274,11 @@ test("forks need a shared history while continuations and new expeditions do not
   assert.equal(forked(start, next), false);
   assert.equal(forked(game.roll(next, "pilot", face(6)), game.roll(next, "pilot", face(5))), true);
   assert.equal(forked(started("rigger"), spend), false);
+  // Different first dice are a new expedition. After a shared check they are a fork.
+  assert.equal(forked(game.roll(start, "pilot", face(6)), game.roll(start, "pilot", face(5))), false);
+  const rigger = started("rigger");
+  assert.equal(forked(game.roll(rigger, "pilot", face(6)), game.roll(start, "rigger", face(6))), false);
+  assert.equal(forked({ ...spend, version: 1 }, accept), false);
   assert.equal(forked(null, spend), false);
   let crossing = started();
   for (let i = 0; i < 3; i++) crossing = game.advance(game.roll(crossing, "pilot", face(6)));
@@ -334,7 +339,7 @@ test("the journal never revives a cleared run or outranks a later outside write"
 });
 
 // The parts of IndexedDB that the journal uses.
-function database({ opens = true, runs = true, fails = false } = {}) {
+function database({ opens = true, runs = true, fails = false, full = false } = {}) {
   const box = { latest: undefined, opened: 0 };
   box.open = () => {
     box.opened++;
@@ -355,7 +360,10 @@ function database({ opens = true, runs = true, fails = false } = {}) {
             });
             return read;
           },
-          put(commit) { box.latest = commit; }
+          put(commit) {
+            if (full) transaction.abort();
+            else box.latest = commit;
+          }
         })
       };
       return transaction;
@@ -374,6 +382,28 @@ test("the journal passes on the last commit and surfaces an illegal decision onc
   let runs = 0;
   await assert.rejects(visit(() => { runs++; throw Error("illegal"); }), /illegal/);
   assert.equal(runs, 1);
+});
+
+test("a database that fails after a roll keeps that roll and never draws again", async () => {
+  const box = device();
+  box.put(started());
+  const a = tab(box, journal(() => database({ full: true })));
+  let draws = 0;
+  const outcome = await a.change(a.run, run => game.roll(run, "pilot", () => { draws++; return .8; }));
+  assert.equal(outcome.status, "done");
+  assert.equal(draws, 3);
+  assert.deepEqual(box.saved(2), a.run);
+  assert.equal(a.status().kind, "saved");
+});
+
+test("resuming needs an earlier expedition and storage events are matched by key", async () => {
+  const box = device(), a = tab(box);
+  assert.equal((await a.resume()).status, "stale");
+  box.put(started());
+  a.refresh();
+  assert.equal((await a.resume()).status, "stale");
+  assert.equal(a.run.specialty, "pilot");
+  assert.deepEqual([null, names[1], names[2], "far-weather-atlas.music.v1"].map(a.owns), [true, true, true, false]);
 });
 
 test("a missing or broken database still plays and a blocked one changes nothing", async t => {

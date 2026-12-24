@@ -348,7 +348,7 @@
       let y = 196;
       for (const { action, label, detail, h } of actionPages[actionsPage]) {
         const key = action.id;
-        const hot = highlighted(key) && !action.disabled;
+        const hot = highlighted(key);
         rect(right, y, rightWidth, h, hot ? ink.amber : ink.line);
         rect(right + 2, y + 2, rightWidth - 4, h - 4, hot ? "#523623" : ink.card);
         if (hot) rect(right + 2, y + 2, 5, h - 4, ink.amber);
@@ -356,10 +356,10 @@
         if (gazeOnly && detail.length) rect(right+2,y+2,rightWidth-4,titleH-2,hot ? "#523623" : "#273437");
         symbol(action.symbol,right+25,y+21,26,hot ? ink.amber : deckInk.mint);
         font(35, "sans-serif", 650);
-        label.forEach((s,n) => text(s,right+(action.symbol ? 67 : 25),y+17+40*n,action.disabled ? ink.soft : ink.text));
+        label.forEach((s,n) => text(s,right+(action.symbol ? 67 : 25),y+17+40*n,ink.text));
         font(26);
         detail.forEach((s, n) => text(s, right + 25, y + 25 + 40 * label.length + 32 * n, ink.soft));
-        if (!action.disabled) region(key,right,y,rightWidth,gazeOnly && detail.length ? titleH : h,() => activate(action.id));
+        region(key,right,y,rightWidth,gazeOnly && detail.length ? titleH : h,() => activate(action.id));
         y += h + 13;
       }
       pageButtons("actions", right, rightWidth, actionsPage, actionPages.length, n => { actionsPage = n; });

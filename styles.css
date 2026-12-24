@@ -55,7 +55,7 @@ button svg, .icon { display: inline-block; width: 18px; height: 18px; flex: none
 .frame-corner.bl { bottom: -1px; left: -1px; border-width: 0 0 1px 1px; }
 .frame-corner.br { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
 .hero-copy { position: relative; width: min(48%, 520px); }
-.eyebrow, .micro, .stamp, .metric-num, .sector-tag, .scope, .progress-label, .tag { font-family: var(--mono); font-weight: 500; letter-spacing: .09em; text-transform: uppercase; }
+.eyebrow, .micro, .metric-num, .sector-tag, .scope, .tag { font-family: var(--mono); font-weight: 500; letter-spacing: .09em; text-transform: uppercase; }
 .eyebrow { display: flex; gap: 10px; align-items: center; margin: 0 0 16px; font-size: 11px; color: var(--orange); }
 .eyebrow::before { content: ""; width: 22px; height: 2px; background: currentColor; }
 h1,h2,h3,p { margin: 0; }
