@@ -11,6 +11,7 @@ then play a whole campaign in simulated VR with the server stopped.
 """
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -207,6 +208,15 @@ def expect_failure(root, message):
         raise AssertionError(f"A broken release passed. Expected: {message}")
 
 
+def unit_tests(root):
+    """The npm test command, once it is known to name every test file."""
+    command = json.loads((root / "package.json").read_text(encoding="utf-8"))["scripts"]["test"].split()
+    present = {path.relative_to(root).as_posix() for path in root.rglob("*.test.cjs")}
+    listed = {part for part in command if part.endswith(".test.cjs")}
+    assert listed == present, f"npm test leaves out {sorted(present - listed)} and names missing {sorted(listed - present)}"
+    return command
+
+
 def release_checks(executable):
     files = check_files(ROOT)
     print(f"PASS {len(files)} files agree between the page, the server's list and the shipped folder")
@@ -247,7 +257,7 @@ def main():
             bundle.extractall(export)
         browser = ["--browser", executable] if executable else []
         jobs = {
-            "unit tests": ["node", "--test", "--test-timeout=60000", *sorted(path.name for path in export.glob("*.test.cjs"))],
+            "unit tests": unit_tests(export),
             "release checks": [sys.executable, "test/release.py", "--in-place", *browser],
             "browser suite": [sys.executable, "test/vr-browser.py", *browser, *(["--jobs", args.jobs] if args.jobs else [])],
         }
