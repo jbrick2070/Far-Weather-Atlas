@@ -42,6 +42,8 @@ python tools/art/cockpit_finish.py `
 
 Blender takes the landmark geometry from the game and renders a separate composition for each viewport. Run this from the repository root with Node on `PATH`. Preview plates go to `kibitz-runs/art-preview/plates`. Omit `--preview` to write the finished WebPs to `assets`.
 
+The game and Blender use the same shapes. Edit the Spindle Field, the Listening Bowls and the Open Workshop in `assets/encounter-geometry.js`, and the Broken Iris, the Paper Forecast and the Last Window in `assets/needle-station.js`. `node tools/art/encounter_meshes.cjs` prints all six as triangles. `npm test` checks that they are finite and valid.
+
 ```powershell
 & $blender -b --factory-startup --python-exit-code 1 -P tools/art/encounter_plates.py -- --preview --only iris ledger
 ```

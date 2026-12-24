@@ -11,7 +11,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 // The player with a scripted media element and network.
 function player({ protocol = "file:", fetch, broken = () => false } = {}) {
-  const world = { played: [], media: [], requests: [], revoked: [], problems: [] };
+  const world = { played: [], media: [], requests: [], revoked: [], problems: [], document: new EventTarget() };
   class Audio extends EventTarget {
     paused = true;
     readyState = 4;
@@ -33,7 +33,7 @@ function player({ protocol = "file:", fetch, broken = () => false } = {}) {
   let blobs = 0;
   const window = {};
   runInNewContext(readFileSync(join(__dirname, "music.js"), "utf8"), {
-    window, Audio, document: new EventTarget(), location: { protocol }, performance, setInterval, clearInterval,
+    window, Audio, document: world.document, location: { protocol }, performance, setInterval, clearInterval,
     fetch(path) { world.requests.push(path); return fetch(path); },
     URL: { createObjectURL: () => "blob:" + ++blobs, revokeObjectURL: url => world.revoked.push(url) }
   });
@@ -81,6 +81,38 @@ test("a local victory plays once across the result and debrief while restored wi
   score.select(structuredClone(result));
   score.select(structuredClone(debrief));
   assert.equal(played.length, 1);
+});
+
+test("a track plays only after a gesture, with music on, during its sector and in view", async () => {
+  const { score, media, played, document } = player();
+  const [first, second] = media;
+  const view = hidden => { document.hidden = hidden; document.dispatchEvent(new Event("visibilitychange")); };
+  const flying = sector => ({ sector, phase: "encounter" });
+  const steps = [
+    ["no gesture yet", () => { score.enable(true); score.select(flying(0)); }, []],
+    ["a gesture", () => score.gesture(), [first]],
+    ["another gesture while it plays", () => score.gesture(), []],
+    ["a hidden page", () => view(true), []],
+    ["a new sector while hidden", () => score.select(flying(1)), []],
+    ["back in view", () => view(false), [second]],
+    ["music off", () => score.enable(false), []],
+    ["a gesture with music off", () => score.gesture(), []],
+    ["music on again", () => score.enable(true), [second]],
+    ["a crossing", () => score.select({ sector: 1, phase: "upgrade" }), []],
+    ["a debrief", () => score.select({ sector: 1, phase: "lost" }), []]
+  ];
+  for (const [step, act, started] of steps) {
+    const before = played.length;
+    act();
+    await settle();
+    assert.deepEqual(played.slice(before), started, step);
+  }
+  // Leaving a sector fades its track, then readies it for another visit.
+  assert.equal(second.paused, false);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.ok(second.volume > 0 && second.volume < 1, `Fading at ${second.volume}`);
+  await new Promise(resolve => setTimeout(resolve, 900));
+  assert.deepEqual([second.paused, second.volume, second.currentTime], [true, 1, 0]);
 });
 
 test("a failed track retries once for each time music is turned back on", async () => {
