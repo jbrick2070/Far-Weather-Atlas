@@ -63,6 +63,23 @@
     save: '<path d="M4 3h13l3 3v15H4zM8 3v6h8V3m-9 18v-7h10v7"/>'
   };
 
+  // The headset strokes the same icons from path data, so its basic shapes become
+  // lines and arcs. Each shape starts from the corner, as it does in the markup.
+  function outline(markup) {
+    return Array.from(markup.matchAll(/<(\w+) ([^>]*)\/>/g),([,shape,list]) => {
+      const attributes = Object.fromEntries(Array.from(list.matchAll(/([\w-]+)="([^"]*)"/g),([,name,value]) => [name,value]));
+      if (shape === "path") return "M0 0" + attributes.d;
+      const {x,y,width:w,height:h,cx,cy,r,rx = r || 0,ry = r} = Object.fromEntries(
+        Object.entries(attributes).map(([name,value]) => [name,Number(value)]));
+      if (shape === "rect") {
+        const corner = (dx,dy) => `a${rx} ${rx} 0 0 1 ${dx*rx} ${dy*rx}`;
+        return `M${x+rx} ${y}h${w-2*rx}${corner(1,1)}v${h-2*rx}${corner(-1,1)}h${2*rx-w}${corner(-1,-1)}v${2*rx-h}${corner(1,-1)}z`;
+      }
+      return `M${cx-rx} ${cy}a${rx} ${ry} 0 1 0 ${2*rx} 0a${rx} ${ry} 0 1 0 ${-2*rx} 0z`;
+    }).join("");
+  }
+  const outlines = Object.fromEntries(Object.entries(glyphs).map(([id,markup]) => [id,outline(markup)]));
+
   function icon(id) {
     return '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">' + glyphs[id] + '</svg>';
   }
@@ -490,14 +507,14 @@
       eyebrow: "Expedition brief", title: "The Cinder Reach",
       body: "Find the source of the weather buoy’s signal and carry the storm warning to the shelters.",
       stats, saveNotice, saveReview: Boolean(held), actions: [], music, musicFailed, sound,
-      tools: {guide:glyphs.book,log:glyphs.route,music:glyphs.music,sound:glyphs.audio,mute:glyphs.mute,exit:glyphs.close,roll:glyphs.dice},
+      tools: {guide:outlines.book,log:outlines.log,music:outlines.music,sound:outlines.audio,mute:outlines.mute,exit:outlines.close,roll:outlines.dice},
       scene: state ? state.sector : 0
     };
     const symbols = {
-      launch: "ship", close: "close", deck: "arrow", advance: "arrow", log: "route",
+      launch: "ship", close: "close", deck: "arrow", advance: "arrow", log: "log",
       "rescue-spend": "focus", "rescue-accept": "check", focus: "focus"
     };
-    const act = (id,label,detail = "",symbol = symbols[id]) => ({id,label,detail,symbol: glyphs[symbol]});
+    const act = (id,label,detail = "",symbol = symbols[id]) => ({id,label,detail,symbol: outlines[symbol]});
     const opening = !state || (state.sector === 0 && state.node === 0 && state.version === 2 && !ended());
     if (opening) Object.assign(view,{encounterId:"wake",compact:true,buoyClose:true});
     if (state && ["encounter","rescue","result"].includes(state.phase)) {
@@ -522,7 +539,7 @@
     // One subject at a time on the left. Its neighbours stay beside the way back.
     function reader(eyebrow,title,items,empty) {
       const open = items.find(item => item.id === reading) || items[0];
-      const actions = items.map(item => ({...act(item.id,item.label,item.detail),symbol:glyphs[item.symbol],selected:item === open}));
+      const actions = items.map(item => ({...act(item.id,item.label,item.detail),symbol:outlines[item.symbol],selected:item === open}));
       return {...view,compact:false,eyebrow,title,roll:open?.roll,body:open?.body || empty,actions:[returnAction,...actions]};
     }
     if (place === "guide") {

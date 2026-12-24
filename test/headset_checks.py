@@ -1,6 +1,8 @@
 """Gaze, controller and session checks against the simulated headset."""
 
-from browser_support import GAME, MISSING_MUSIC, Rig
+import re
+
+from browser_support import GAME, MISSING_MUSIC, ROOT, Rig
 
 
 RESET = "vrTest.space.dispatchEvent(new Event('reset')); vrTest.step()"
@@ -304,7 +306,56 @@ def check_recorder_surface(browser):
     print("PASS one valid and eight malformed recorder packages")
 
 
+# Paint an icon the way the console does and compare it with the page's own SVG.
+ICON_INK = """async ([path, markup]) => {
+  const size = 72, ink = draw => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size * 2;
+    const ctx = canvas.getContext('2d');
+    draw(ctx);
+    const data = ctx.getImageData(0, 0, size * 2, size * 2).data;
+    return Array.from({length: data.length / 4}, (_, i) => data[i * 4 + 3] > 100);
+  };
+  const console = ink(ctx => {
+    ctx.translate(size / 2, size / 2); ctx.scale(size / 24, size / 24);
+    ctx.lineWidth = 1.55; ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.stroke(new Path2D(path));
+  });
+  const image = new Image();
+  image.src = 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none"
+      stroke="black" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${markup}</svg>`);
+  await image.decode();
+  const page = ink(ctx => ctx.drawImage(image, size / 2, size / 2, size, size));
+  return {ink: console.filter(Boolean).length, stray: console.filter((on, i) => on && !page[i]).length,
+          missing: page.filter((on, i) => on && !console[i]).length};
+}"""
+
+
+def check_headset_icons(browser):
+    """Every cockpit icon draws the same shape as the page's SVG of that name."""
+    source = (ROOT / "app.js").read_text(encoding="utf-8")
+    drawings = dict(re.findall(r"^    (\w+): '(<.+>)',?$", source, re.M))
+    rig = headset(browser, "controller")
+    icons = {tool: path for tool, path in rig.view()["tools"].items()}
+    for command in ("launch", "crew-pilot"):
+        icons |= {action["id"]: action["symbol"] for action in rig.view()["actions"]}
+        rig.button(command)
+    icons |= {action["id"]: action["symbol"] for action in rig.view()["actions"]}
+    names = {"guide": "book", "sound": "audio", "exit": "close", "roll": "dice", "launch": "ship"}
+    names |= {f"{command}-{skill}": skill for command in ("crew", "roll") for skill in ("pilot", "rigger", "listener")}
+    assert len(icons) == 15, icons
+    for name, path in icons.items():
+        drawing = drawings[names.get(name, name)]
+        result = rig.run(ICON_INK, [path, drawing.replace(' stroke-width="3"', "")])
+        assert result["ink"] > 80, (name, "draws nothing", path)
+        assert result["stray"] + result["missing"] <= .06 * result["ink"], (name, result)
+    finish(rig)
+    print(f"PASS {len(icons)} cockpit icons match the page")
+
+
 CHECKS = {
+    "headset-icons": check_headset_icons,
     "recorder-surface": check_recorder_surface,
     "gaze-reset": check_gaze_reset,
     "gaze-sources": check_gaze_sources,
