@@ -31,19 +31,22 @@
   // record from before the last write.
   // The returned visit(work) calls work(commit, record) once, without a commit
   // where IndexedDB is missing or broken. work must finish synchronously.
+  // A database that never answers delays one decision, not all of them.
   function journal(factory, name = "far-weather-atlas") {
     const store = "commits", latest = "latest";
-    let connection = null;
+    let connection = null, silent = false;
 
     function connect() {
       return connection ||= new Promise((resolve, reject) => {
         const request = factory().open(name, 1);
-        const timer = setTimeout(() => reject(Error("IndexedDB did not open.")), patience);
+        const timer = setTimeout(() => { silent = true; reject(Error("IndexedDB did not open.")); }, patience);
         request.onupgradeneeded = () => request.result.createObjectStore(store);
-        request.onerror = () => { clearTimeout(timer); reject(request.error); };
+        request.onerror = () => { clearTimeout(timer); silent = false; connection = null; reject(request.error); };
         request.onsuccess = () => {
           clearTimeout(timer);
           const db = request.result;
+          if (silent) connection = Promise.resolve(db);
+          silent = false;
           db.onclose = () => { connection = null; };
           db.onversionchange = () => { db.close(); connection = null; };
           resolve(db);
@@ -54,7 +57,7 @@
     return async function visit(work) {
       let transaction;
       try { transaction = (await connect()).transaction(store, "readwrite"); }
-      catch { connection = null; return work(null, () => {}); }
+      catch { if (!silent) connection = null; return work(null, () => {}); }
       return new Promise((resolve, reject) => {
         let started = false, late = false, outcome, failure;
         const timer = setTimeout(() => { late = true; transaction.abort(); }, patience);
@@ -82,19 +85,21 @@
   }
 
   // storage is a function because reading window.localStorage can itself throw.
-  function open({ storage, restore, visit, keys = names }) {
+  // counter is the key that numbers the commits.
+  function open({ storage, restore, visit, keys = names, counter = "far-weather-atlas.commit" }) {
     const versions = Object.keys(keys).map(Number).sort((a, b) => b - a);
     let slots = Object.fromEntries(versions.map(version => [version, { raw: null, run: null }]));
     let run = null;
     let hold = null;       // "damaged", "conflict" or "missing" while this run waits for the player
     let unsaved = false;   // The last write failed, so storage is behind this run
     let denied = false;    // The browser refused even to read
-    let views = [];        // Recent storage contents this tab has already taken into account
-    let overtaken = null;  // Contents that a commit replaced before localStorage caught up
+    // Every commit gets a higher number, written after its record. Another tab's
+    // writes arrive in order, so the number shows how far localStorage has come.
+    let shown = 0;         // The number that localStorage held at the last look
+    let known = 0;         // The newest commit that this run already includes
+    let floor = 0;         // Storage with a lower number is out of date
     const opened = Date.now();
-    const view = raws => JSON.stringify(raws);
     const contents = () => versions.map(version => slots[version].raw);
-    function note(raws) { views = [...views, view(raws)].slice(-8); }
 
     function parse(raw, version) {
       if (raw === null) return null;
@@ -128,31 +133,33 @@
     }
 
     function adopt(raws) {
-      if (view(raws) === view(contents())) return;
+      if (same(raws, contents())) return;
       slots = Object.fromEntries(versions.map((version, i) =>
         [version, raws[i] === slots[version].raw ? slots[version] : { raw: raws[i], run: parse(raws[i], version) }]));
-      note(raws);
       reconcile();
     }
 
-    // Read storage, then check it against the last commit. A commit this tab has
-    // never seen means its view of localStorage is behind. One it has seen means
-    // something outside the journal wrote later, and storage is right.
+    // Read storage, then check it against the last commit. A higher number means
+    // that this tab's view of localStorage is behind. Otherwise any difference was
+    // written later by something outside the journal, and storage is right.
     function catchUp(commit) {
       refresh();
-      if (commit?.raws?.length !== versions.length || views.includes(view(commit.raws))) return;
-      const behind = view(contents());
+      if (!(commit?.at > known) || commit.raws?.length !== versions.length) return;
+      known = floor = commit.at;
       adopt(commit.raws);
-      if (behind !== view(contents())) overtaken = behind;
     }
 
     function refresh() {
       const before = [run, hold, status().kind];
       try {
+        const number = Number(storage().getItem(counter));
         const raws = versions.map(version => storage().getItem(keys[version]));
         denied = false;
-        if (view(raws) !== overtaken) {
-          overtaken = null;
+        if (!number && shown) floor = 0; // Storage was cleared
+        shown = Number.isSafeInteger(number) ? number : 0;
+        if (shown >= floor) {
+          floor = shown;
+          known = Math.max(known, shown);
           adopt(raws);
         }
       } catch { denied = true; }
@@ -165,10 +172,13 @@
         storage().setItem(keys[run.version], raw);
         slots = { ...slots, [run.version]: { raw, run } };
         unsaved = denied = false;
-        overtaken = null;
-        note(contents());
-        record({ raws: contents(), at: Date.now() });
-      } catch { unsaved = true; }
+      } catch { unsaved = true; return; }
+      const at = Math.max(Date.now(), known + 1);
+      try {
+        storage().setItem(counter, String(at));
+        shown = known = floor = at;
+        record({ raws: contents(), at });
+      } catch { floor = shown; } // The save is whole. Other tabs read it as an outside write.
     }
 
     // Apply a decision to the run the player saw, or reject it before any roll.
@@ -216,12 +226,12 @@
     }
 
     refresh();
-    // A commit from before this visit is history. If storage disagrees with it,
-    // storage was cleared or written by an older build since then.
-    visit(commit => { if (commit?.raws && Math.abs(opened-commit.at) > 1000) note(commit.raws); });
+    // Without a number, a commit from before this visit is history. Storage was
+    // cleared or first written by an older build since then.
+    visit(commit => { if (!shown && Math.abs(opened - commit?.at) > 1000) known = Math.max(known, commit.at); });
     return {
       get run() { return run; }, status, refresh, change, settle, resume,
-      owns: key => key === null || Object.values(keys).includes(key)
+      owns: key => key === null || key === counter || Object.values(keys).includes(key)
     };
   }
 

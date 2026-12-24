@@ -1,5 +1,6 @@
 """The Paper Forecast playtest copies: playable on both displays and unable to touch a real save."""
 
+import re
 import subprocess
 import tempfile
 from functools import partial
@@ -39,6 +40,16 @@ def check_prototype(browser, benefit):
     print(f"PASS the {benefit}-point forecast playtest copy on both displays, apart from real saves")
 
 
+# The better finish for each pair of trained skills, whichever of them reads the forecast.
+BEST_SPLITS = """([run, benefit]) => ['pilot', 'rigger', 'listener'].filter(id => run.upgrades[0] && id !== run.upgrades[0]).map(id => {
+  const trained = {...FallowGame.upgrade(run, id), sector: 2, node: 2};
+  return FlightRecord.percent(Math.max(...[id, run.upgrades[0]].map(skill => {
+    const check = FallowGame.preview(trained, skill);
+    return FallowGame.passChance(check.pool, check.target - benefit);
+  })));
+})"""
+
+
 def check_copy(browser, benefit, address):
     slot = f"far-weather-atlas.prototype.forecast-{benefit}.campaign"
     rig = Rig(browser, reduced_motion="reduce", address=address)
@@ -55,9 +66,9 @@ def check_copy(browser, benefit, address):
     assert rig.page.locator("h1").inner_text() == "Spindle Field"
     stored = rig.run("() => ({...localStorage})")
     assert stored.pop(CAMPAIGN) == '{"version":2,"note":"real"}'
-    assert set(stored) == {slot}, stored
+    assert set(stored) == {slot, slot.replace(".campaign", ".commit")}, stored
     databases = rig.run("async () => (await indexedDB.databases()).map(item => item.name)")
-    assert f"far-weather-atlas.prototype.forecast-{benefit}" in databases, databases
+    assert databases == [f"far-weather-atlas.prototype.forecast-{benefit}"], databases
 
     show = SHOW_RUN.replace("fallow-signal.campaign.v2", slot)
     runs = rig.run(STATIONS, benefit)
@@ -69,7 +80,9 @@ def check_copy(browser, benefit, address):
         trained = set(run["upgrades"])
         if run["phase"] == "upgrade":
             assert f"take {benefit} off the other's final target" in text, text
-            assert text.count(" forecast ") == 2 * len(run["upgrades"]), text
+            assert text.count(" passes the forecast, ") == 2 * len(run["upgrades"]), text
+            for chance in rig.run(BEST_SPLITS, [run, benefit]):
+                assert re.search(rf" passes the forecast, \w+ {re.escape(chance)}\.", text), (chance, text)
             seen["crossing"] += 1
         elif run["node"] == 1:
             assert text.count(f"A pass takes {benefit} off") == (2 if len(trained) == 2 else 0), text

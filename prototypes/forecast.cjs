@@ -26,11 +26,13 @@ function replace(text, edits, file) {
   return text;
 }
 
+const ownName = benefit => `far-weather-atlas.prototype.forecast-${benefit}`;
+
 function sources(benefit) {
   if (benefit !== 3 && benefit !== 4) throw new RangeError("The prototype compares a benefit of 3 or 4.");
   // The rules version is the benefit, so a save always replays under its own rule.
   const version = benefit;
-  const own = `far-weather-atlas.prototype.forecast-${benefit}`;
+  const own = ownName(benefit);
   const edits = {
     "game.js": [
       ["version !== 1 && version !== 2", `version !== 1 && version !== ${version}`],
@@ -79,11 +81,21 @@ function sources(benefit) {
       ["game.create(id.slice(5),2)", `game.create(id.slice(5),${version})`],
       ['"fallow-signal.sound.v1"', `"${own}.sound"`],
       ['"far-weather-atlas.music.v1"', `"${own}.music"`],
-      ["restore: game.restore,", `restore: game.restore, keys: { ${version}: "${own}.campaign" },`],
+      ["restore: game.restore,", `restore: game.restore, keys: { ${version}: "${own}.campaign" }, counter: "${own}.commit",`],
       ["journal(() => window.indexedDB)", `journal(() => window.indexedDB, "${own}")`],
       ["one skill${refill}. ${timing}`;", `one skill\${refill}. Train two skills and one can read the Paper Forecast to take ${benefit} off the other's final target. \${timing}\`;`],
       ["before Focus.`].filter(", `before Focus.\`,
-        state.upgrades[0] && state.upgrades[0] !== id && \`After a \${labelSkill(state.upgrades[0])} forecast \${record.percent(game.passChance(relay.pool, relay.target - ${benefit}))}.\`].filter(`]
+        bestSplit(trained, id, relay)].filter(`],
+      ["    const options = game.specialties.map(", `    // Either trained skill can read the forecast. Show the order with the better finish.
+    function bestSplit(trained, id, relay) {
+      const other = state.upgrades[0];
+      if (!other || other === id) return "";
+      const chance = check => game.passChance(check.pool, check.target - ${benefit});
+      const swapped = forecast(trained, other, "broadcast");
+      const [reader, sender, check] = chance(swapped) > chance(relay) ? [id, other, swapped] : [other, id, relay];
+      return \`If \${labelSkill(reader)} passes the forecast, \${labelSkill(sender)} \${record.percent(chance(check))}.\`;
+    }
+    const options = game.specialties.map(`]
     ],
     "index.html": [
       ["<body>", `<body>\n  <p class="playtest">Playtest copy. The Paper Forecast is worth ${benefit}. Your real expedition is saved elsewhere.</p>`]
@@ -112,4 +124,4 @@ if (require.main === module) {
   const written = build(Number(benefit), folder && path.resolve(folder));
   console.log(`Wrote ${written}\nPlay it with: node "${path.join(written, "server.cjs")}" --port ${4180 + Number(benefit)}`);
 }
-module.exports = { sources, build };
+module.exports = { sources, build, campaignKey: benefit => ownName(benefit) + ".campaign" };

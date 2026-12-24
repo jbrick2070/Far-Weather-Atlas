@@ -4,6 +4,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const game = require("./game.js");
 const { open, journal, forked, names } = require("./save-slots.js");
+const counter = "far-weather-atlas.commit";
 
 const face = n => () => (n - .5) / 6;
 const noDraw = () => assert.fail("A rejected command cannot consume dice.");
@@ -20,7 +21,7 @@ function device() {
     },
     setItem(key, raw) {
       if (!box.readable || !box.writable) throw new DOMException("Full", "QuotaExceededError");
-      box.writes.push(key);
+      if (key !== counter) box.writes.push(key);
       slots.set(key, raw);
     },
     saved: version => JSON.parse(slots.get(names[version])),
@@ -46,13 +47,15 @@ const unguarded = async work => work(null, () => {});
 const tab = (box, visit = unguarded) => open({ storage: () => box, restore: game.restore, visit });
 
 // Chrome gives each process its own copy of localStorage. A write reaches the
-// device at once and another tab's copy only when it is delivered.
+// device at once and another tab's copy later, one key at a time and in order.
 function processView(box) {
-  let copy = new Map(box.slots);
+  const copy = new Map(box.slots), arriving = [], write = box.setItem;
+  box.setItem = (key, raw) => { write(key, raw); arriving.push([key, raw]); };
   return {
     getItem: key => copy.get(key) ?? null,
-    setItem(key, raw) { copy.set(key, raw); box.setItem(key, raw); },
-    deliver() { copy = new Map(box.slots); }
+    setItem(key, raw) { write(key, raw); copy.set(key, raw); },
+    get waiting() { return arriving.length; },
+    deliver(count = arriving.length) { for (const [key, raw] of arriving.splice(0, count)) copy.set(key, raw); }
   };
 }
 const started = (skill = "pilot", version = 2) => game.create(skill, version);
@@ -312,6 +315,84 @@ test("a tab whose storage view is behind cannot repeat a committed decision", as
   assert.deepEqual(c.run, a.run);
 });
 
+test("a restart that writes the same bytes as an earlier launch is still a new decision", async () => {
+  const box = device(), visit = commitQueue(), view = processView(box);
+  const a = tab(box, visit), b = tab(view, visit);
+  const launch = () => a.change(a.run, () => started(), { launch: true });
+  await launch();
+  view.deliver();
+  b.refresh();
+  const first = box.slots.get(names[2]);
+  await a.change(a.run, roll("pilot", 6));
+  view.deliver();
+  b.refresh();
+  assert.equal(b.run.phase, "result");
+  await launch();
+  assert.equal(box.slots.get(names[2]), first);
+  assert.equal((await b.change(b.run, game.advance)).status, "stale");
+  assert.equal(b.run.log.length, 0);
+  assert.equal(box.slots.get(names[2]), first, "The restart must survive");
+});
+
+test("late and out-of-order deliveries never take a tab back to a settled decision", async () => {
+  const box = device(), visit = commitQueue();
+  const a = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  const view = processView(box), b = tab(view, visit);
+  await a.change(a.run, roll("pilot", 1));
+  await a.change(a.run, rescue(true));
+  assert.equal((await b.change(b.run, noDraw)).status, "stale");
+  assert.equal(b.run.phase, "result");
+  while (view.waiting) {
+    view.deliver(1);
+    b.refresh();
+    assert.equal(b.run.phase, "result", "An older write arrived later");
+  }
+  // Writes from two processes can also reach the device in the wrong order.
+  const old = new Map(box.slots);
+  await a.change(a.run, game.advance);
+  for (const [key, raw] of old) box.slots.set(key, raw);
+  a.refresh();
+  assert.equal(a.run.phase, "encounter");
+  const c = tab(box, visit);
+  assert.equal((await c.change(c.run, noDraw)).status, "stale", "A new visit catches up before its first decision");
+  assert.deepEqual(c.run, a.run);
+  assert.equal((await c.change(c.run, roll("pilot", 6))).status, "done");
+  assert.equal(box.saved(2).log.length, 2);
+});
+
+test("commit numbers keep rising after site data is cleared or the clock is set back", async () => {
+  const box = device(), open = tab(box, commitQueue());
+  for (const role of ["pilot", "rigger", "listener"]) await open.change(open.run, () => started(role), { launch: true });
+  // Clearing site data also empties the journal. The open tab only notices the next save.
+  box.slots.clear();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const fresh = tab(box, commitQueue());
+  await fresh.change(null, () => started("rigger"), { launch: true });
+  open.refresh();
+  assert.equal(open.run.specialty, "rigger");
+
+  const ahead = Date.now() + 1e9, visit = commitQueue();
+  box.slots.set(counter, String(ahead));
+  const a = tab(box, visit), b = tab(box, visit);
+  await a.change(a.run, roll("rigger", 6));
+  assert.ok(Number(box.slots.get(counter)) > ahead);
+  assert.equal((await b.change(b.run, noDraw)).status, "stale");
+  assert.deepEqual(b.run, a.run);
+});
+
+test("a full device that cannot number a commit still saves it", async () => {
+  const box = device(), visit = commitQueue(), write = box.setItem;
+  box.setItem = (key, raw) => { if (key === counter) throw new DOMException("Full", "QuotaExceededError"); write(key, raw); };
+  const a = tab(box, visit), b = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  assert.equal(a.status().kind, "saved");
+  b.refresh();
+  assert.equal((await b.change(b.run, roll("pilot", 6))).status, "done");
+  assert.equal((await a.change(a.run, noDraw)).status, "stale");
+  assert.deepEqual(a.run, b.run);
+});
+
 test("the journal never revives a cleared run or outranks a later outside write", async () => {
   const box = device(), visit = commitQueue();
   const a = tab(box, visit), b = tab(box, visit);
@@ -403,7 +484,7 @@ test("resuming needs an earlier expedition and storage events are matched by key
   a.refresh();
   assert.equal((await a.resume()).status, "stale");
   assert.equal(a.run.specialty, "pilot");
-  assert.deepEqual([null, names[1], names[2], "far-weather-atlas.music.v1"].map(a.owns), [true, true, true, false]);
+  assert.deepEqual([null, names[1], names[2], counter, "far-weather-atlas.music.v1"].map(a.owns), [true, true, true, true, false]);
 });
 
 test("a missing or broken database still plays and a blocked one changes nothing", async t => {
@@ -428,9 +509,20 @@ test("a missing or broken database still plays and a blocked one changes nothing
   assert.deepEqual(await blocked, { status: "busy" });
   assert.equal(work, 0);
 
-  const wedged = journal(() => database({ opens: false }))(commit => { work++; return commit; });
+  // A database that never answers costs one wait, not one for each decision.
+  let request;
+  const db = database({ opens: false }), open = db.open;
+  db.open = () => request = open();
+  const visit = journal(() => db), play = () => visit((commit, record) => { work++; record("late"); return commit; });
+  const wedged = play();
   await settle();
   t.mock.timers.tick(4000);
   assert.equal(await wedged, null);
-  assert.equal(work, 1);
+  assert.equal(await play(), null);
+  assert.deepEqual([work, db.opened], [2, 1]);
+  // It is used again if it does answer later.
+  request.onsuccess();
+  assert.equal(await play(), undefined);
+  assert.equal(await play(), "late");
+  assert.deepEqual([work, db.opened], [4, 1]);
 });
