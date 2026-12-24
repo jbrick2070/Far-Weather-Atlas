@@ -64,7 +64,18 @@ test("published 1.0 checkpoints retain their complete state and original rules",
 // The expected states were captured from the engine at the recorded revision.
 // Never regenerate them from the engine under test. A deliberate copy change
 // belongs in this table, which leaves every die, target and resource fixed.
-const revisedText = {};
+const emptied = " That empties the hold, and the hull takes the rest.";
+const empty = " The hold is empty, so the hull takes the strain.";
+const shortLull = { scene: "The Pressure Line", text: "The first lull is too short. By the second, " +
+  "the heat exchangers have used two cells." + empty };
+const revisedText = {
+  couplingMissWith1Supplies: { scene: "The Paper Forecast", text: "The adapter burns out. You copy half the times " +
+    "onto the last roll in the hold, then scratch the others into a strip of hull lining." },
+  couplingMissWith0Supplies: { scene: "The Paper Forecast", text: "The adapter burns out. With no paper in the hold, " +
+    "you unbolt two strips of hull lining and scratch the times into the metal." },
+  lethalPending: shortLull,
+  lostHull: shortLull
+};
 
 function applyCommand(state, [action, value, dice = []]) {
   if (action === "advance") return game.advance(state);
@@ -73,10 +84,10 @@ function applyCommand(state, [action, value, dice = []]) {
 }
 
 function withRevisedText(state, name) {
-  const text = revisedText[name];
-  if (!text) return state;
-  const revised = structuredClone(state);
-  for (const entry of [revised.last, revised.log.at(-1)]) if (entry) entry.text = text;
+  const revised = structuredClone(state), change = revisedText[name];
+  for (const entry of [revised.last, ...revised.log]) {
+    if (change && entry?.encounterName === change.scene && !entry.success) entry.text = change.text;
+  }
   return revised;
 }
 
@@ -85,9 +96,34 @@ test("frozen v2 saves replay to the same state and take the same next step", () 
   assert.equal(Object.keys(current.cases).length, 18);
   for (const [name, { state, next }] of Object.entries(current.cases)) {
     const restored = game.restore(structuredClone(state));
-    assert.deepEqual(restored, state, name);
+    assert.deepEqual(restored, withRevisedText(state, name), name);
     for (const { command, state: expected } of next) {
       assert.deepEqual(applyCommand(restored, command), withRevisedText(expected, name), `${name}: ${command}`);
+    }
+  }
+});
+
+test("a miss never spends supplies the hold does not have", () => {
+  // Every approach whose supply cost can outrun a reachable hold, with the stock that is short.
+  const short = { bowls: { listener: [0] }, tender: { rigger: [0], listener: [0] }, front: { listener: [0, 1] },
+    lock: { rigger: [1] }, iris: { rigger: [0, 1], listener: [0, 1] }, ledger: { listener: [0], rigger: [0, 1] } };
+  for (const [sector, { encounters }] of game.sectors.entries()) for (const [node, scene] of encounters.entries()) {
+    for (const choice of scene.choices) for (const supplies of [0, 1, 2]) {
+      const at = { ...game.create("pilot", 2), sector, node, supplies, focus: 0 };
+      const miss = game.roll(at, choice.id, sameFace(1)).last;
+      const where = `${scene.id}/${choice.id} with ${supplies}`;
+      assert.equal(miss.success, false);
+      const shortfall = Math.max(0, -(supplies + choice.miss.supplies));
+      assert.equal(miss.hullDelta, choice.miss.hull - shortfall, where);
+      if (!shortfall) assert.equal(miss.text, choice.miss.text, where);
+      else {
+        if (scene.id === "ledger" && choice.id === "rigger") assert.match(miss.text, /hull lining/, where);
+        else assert.equal(miss.text, choice.miss.text + (supplies ? emptied : empty), where);
+      }
+      if (short[scene.id]?.[choice.id]?.includes(supplies)) assert.ok(shortfall, where);
+      // Legacy expeditions keep the words they were written with.
+      const legacy = game.resolve({ ...at, version: 1 }, choice.id, false, sameFace(1)).last;
+      assert.equal(legacy.text, choice.miss.text, where);
     }
   }
 });

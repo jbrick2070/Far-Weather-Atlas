@@ -23,8 +23,7 @@
   }
 
   function approach(skill, label, target, pattern, hit, miss) {
-    const description = describe(pattern, "+" + amounts(hit.hull, hit.supplies), amounts(miss.hull, miss.supplies));
-    return { id: skill, skill, label, target, description, pattern, hit, miss };
+    return { id: skill, skill, label, target, pattern, hit, miss };
   }
 
   const sectors = [
@@ -333,9 +332,24 @@
     return faces.reduce((total, value) => total + value, 0);
   }
 
+  // What the crew uses in place of the two spare rolls, by how many are missing.
+  const improvisedCopies = {
+    1: "The adapter burns out. You copy half the times onto the last roll in the hold, " +
+      "then scratch the others into a strip of hull lining.",
+    2: "The adapter burns out. With no paper in the hold, you unbolt two strips of hull " +
+      "lining and scratch the times into the metal."
+  };
+
   function resultText(state, choice, success, outcome, reason) {
     if (state.version === 1) return outcome.text;
     const scene = encounter(state);
+    const { shortfall } = projectOutcome(state, outcome);
+    if (shortfall) {
+      if (scene.id === "ledger" && choice.id === "rigger") return improvisedCopies[shortfall];
+      return outcome.text + (state.supplies
+        ? " That empties the hold, and the hull takes the rest."
+        : " The hold is empty, so the hull takes the strain.");
+    }
     if (scene.id === "lock" && success) {
       return outcome.text + " " + ferryApproaches[choice.id].callback;
     }
