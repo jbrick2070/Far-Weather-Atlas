@@ -2,6 +2,8 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
@@ -48,6 +50,34 @@ test("the six formerly shared encounters have distinct desktop and phone plates"
   const files = encounterIds.flatMap(id => [`${id}.webp`,`${id}-phone.webp`]);
   const plates = files.map(readPlate);
   assert.equal(new Set(plates.map(plate => plate.toString("base64"))).size,files.length);
+});
+
+test("the art tools receive the exact triangles of the released encounter models", () => {
+  // Recorded from the renderer at 4980e98. A deliberate model change needs new
+  // plates and new hashes together.
+  const released = {
+    threads: "0cb82750cf855f743ff78c16ffceda161463ea722cc9c956355de77dc9539036",
+    bowls: "561f0b23cedf8ba0cd0f643a260154e40359144044bd8ab302c58b9209bd6760",
+    tender: "01664a97cd55aaf44bac125a59b5d8d0aacda0cb5a081b61396ee569b9f0d726",
+    iris: "9d42e59b8b66305fb4aa4d4d5e9e120ab40cff7126a0ed0ed728b92daa23811c",
+    ledger: "771ad75ab0614c8396d2c57751baab988281109f8efbe6f6c9ed3273187312da",
+    broadcast: "26336ea61fd4a6bd603e2fee19fe779a01e7ac610a3b7a02c5a544735463f5f5",
+  };
+  const exported = JSON.parse(execFileSync(process.execPath, [join(__dirname, "tools", "art", "encounter_meshes.cjs")],
+    { encoding: "utf8", maxBuffer: 1 << 25 }));
+  assert.deepEqual(Object.keys(exported), Object.keys(released));
+  for (const [id, encoded] of Object.entries(exported)) {
+    const bytes = Buffer.from(encoded, "base64");
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), released[id], id);
+    const values = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
+    assert.ok(values.length % 18 === 0 && values.every(Number.isFinite), id);
+    for (let i = 0; i < values.length; i += 18) {
+      const [a, b, c] = [0, 6, 12].map(offset => values.slice(i + offset, i + offset + 3));
+      const [u, v] = [b, c].map(point => point.map((n, axis) => n - a[axis]));
+      const area = Math.hypot(u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]);
+      assert.ok(area > 1e-9, id + " has a flat triangle at " + i / 18);
+    }
+  }
 });
 
 test("the station keeps a distinct settled exterior for each warning route", () => {
@@ -123,6 +153,7 @@ test("headset exit during setup reports cancellation and permits another request
   const navigator = { xr: { requestSession: async () => { requests++; return session; } } };
   const document = { createElement: () => ({ getContext: () => gl, addEventListener() {} }) };
   const XRWebGLLayer = class { constructor() { layers++; } };
+  window.EncounterGeometry = require("./assets/encounter-geometry.js");
   runInNewContext(readFileSync(join(__dirname, "vr.js"), "utf8"), { window, navigator, document, DOMException, XRWebGLLayer });
 
   const adapter = { onExit: () => { exits++; } };

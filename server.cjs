@@ -20,6 +20,7 @@ const releaseFiles = new Set([
   "assets/ferry-rail.webp",
   "assets/buoy-mesh.js",
   "assets/recorder.js",
+  "assets/encounter-geometry.js",
   "assets/needle-station.js",
   "assets/cockpit-finish.js",
   "assets/cockpit-fittings.js",

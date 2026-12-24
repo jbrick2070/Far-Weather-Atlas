@@ -271,5 +271,7 @@
     return validate(new Float32Array(vertices));
   }
 
-  window.NeedleStation = Object.freeze({ geometry });
+  const station = Object.freeze({ geometry });
+  if (typeof window !== "undefined") window.NeedleStation = station;
+  if (typeof module !== "undefined" && module.exports) module.exports = station;
 })();

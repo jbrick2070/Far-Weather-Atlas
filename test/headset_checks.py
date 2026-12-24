@@ -249,7 +249,63 @@ def check_headset_save(browser):
     print("PASS headset save review and recovery with gaze alone")
 
 
+# A one-triangle recorder package in the format that tools/art/recorder_asset.py writes.
+RECORDER_PACKAGE = """([changes, size]) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  canvas.getContext('2d').fillRect(0, 0, size, size);
+  const vertices = Float32Array.from([-1.3,-.5,-1.4,0,0, -1.2,-.5,-1.4,1,0, -1.2,-.4,-1.4,1,1]);
+  if (changes.vertex) vertices[changes.vertex[0]] = changes.vertex[1];
+  const surface = {
+    version: 1, stride: 5, triangles: 1, texture: canvas.toDataURL('image/webp'),
+    vertices: btoa(String.fromCharCode(...new Uint8Array(vertices.buffer))), ...changes.fields
+  };
+  vrTest.trackGeometry('baked', vertices);
+  const recorder = window.PressureRecorder;
+  window.PressureRecorder = {...recorder, staticGeometry(...args) {
+    const drawn = recorder.staticGeometry(...args);
+    vrTest.trackGeometry('procedural', drawn);
+    return drawn;
+  }};
+  window.RecorderSurface = surface;
+}"""
+
+
+def check_recorder_surface(browser):
+    """R8. A baked recorder replaces the procedural one only when its package is sound."""
+    cases = {
+        "valid": ({}, 512),
+        "wrong version": ({"fields": {"version": 2}}, 512),
+        "missing vertices": ({"fields": {"triangles": 2}}, 512),
+        "not base64": ({"fields": {"vertices": "%%%"}}, 512),
+        "outside the seat": ({"vertex": [0, 4]}, 512),
+        "outside the texture": ({"vertex": [3, 1.5]}, 512),
+        "not a number": ({"vertex": [1, None]}, 512),
+        "unsupported texture size": ({}, 256),
+        "broken texture": ({"fields": {"texture": "data:image/webp;base64,AAAA"}}, 512),
+    }
+    for name, (changes, size) in cases.items():
+        rig = Rig(browser, reduced_motion="reduce")
+        warnings = []
+        rig.page.on("console", lambda message: warnings.append(message.text) if message.type == "warning" else None)
+        if changes.get("vertex", [0, 0])[1] is None:
+            changes = {"vertex": [1, float("nan")]}
+        rig.run(RECORDER_PACKAGE, [changes, size])
+        rig.enter("controller")
+        rig.page.wait_for_timeout(100)
+        rig.run("vrTest.step(); vrTest.step()")
+        drawn = {item["name"] for item in rig.run("vrTest.geometryDraws")}
+        complaint = [text for text in warnings if "procedural recorder" in text]
+        if name == "valid":
+            assert "baked" in drawn and "procedural" not in drawn and not complaint, (name, drawn, complaint)
+        else:
+            assert "procedural" in drawn and "baked" not in drawn and len(complaint) == 1, (name, drawn, complaint)
+        finish(rig)
+    print("PASS one valid and eight malformed recorder packages")
+
+
 CHECKS = {
+    "recorder-surface": check_recorder_surface,
     "gaze-reset": check_gaze_reset,
     "gaze-sources": check_gaze_sources,
     "gaze-targets": check_gaze_targets,
