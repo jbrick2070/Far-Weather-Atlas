@@ -7,6 +7,7 @@ const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 const game = require("./game.js");
 const legacy = require("./test/fixtures/campaign-v1.json");
+const current = require("./test/fixtures/campaign-v2.json");
 const { poolDistribution, passChance } = require("./tools/balance/dice.cjs");
 const model = require("./tools/balance/candidate-model.cjs");
 
@@ -57,6 +58,47 @@ test("published 1.0 checkpoints retain their complete state and original rules",
     }
     assert.equal(state.last.target, 14);
   }
+});
+
+// The expected states were captured from the engine at the recorded revision.
+// Never regenerate them from the engine under test. A deliberate copy change
+// belongs in this table, which leaves every die, target and resource fixed.
+const revisedText = {};
+
+function applyCommand(state, [action, value, dice = []]) {
+  if (action === "advance") return game.advance(state);
+  if (action === "upgrade") return game.upgrade(state, value);
+  return game[action](state, value, dice.length ? faces(...dice) : noDraw);
+}
+
+function withRevisedText(state, name) {
+  const text = revisedText[name];
+  if (!text) return state;
+  const revised = structuredClone(state);
+  for (const entry of [revised.last, revised.log.at(-1)]) if (entry) entry.text = text;
+  return revised;
+}
+
+test("frozen v2 saves replay to the same state and take the same next step", () => {
+  assert.equal(current.revision, "ecc6675033a7260999bc8caeea44149b4388d452");
+  assert.equal(Object.keys(current.cases).length, 18);
+  for (const [name, { state, next }] of Object.entries(current.cases)) {
+    const restored = game.restore(structuredClone(state));
+    assert.deepEqual(restored, state, name);
+    for (const { command, state: expected } of next) {
+      assert.deepEqual(applyCommand(restored, command), withRevisedText(expected, name), `${name}: ${command}`);
+    }
+  }
+});
+
+test("a changed target cannot reinterpret a frozen pending roll", () => {
+  const { state } = current.cases.pendingOneShort;
+  const choice = game.encounter(state).choices.find(item => item.id === state.pending.choiceId);
+  const target = choice.target;
+  try {
+    choice.target = target - 1;
+    assert.equal(game.restore(structuredClone(state)), null);
+  } finally { choice.target = target; }
 });
 
 test("a pending ferry roll can be resumed and settled exactly once in either direction", () => {
