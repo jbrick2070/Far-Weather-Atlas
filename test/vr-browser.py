@@ -26,6 +26,7 @@ from playwright.sync_api import sync_playwright
 
 import decision_checks
 import headset_checks
+import prototype_checks
 import record_checks
 from browser_support import BROWSER_TIMEOUT, GAME, ROOT, SIMULATOR, Rig, desktop_action, local_game
 
@@ -629,7 +630,7 @@ def checks(capture):
         "plates-http": partial(check_desktop_plates, capture=capture, games=(None,)),
         "plate-fallback": check_plate_fallback,
     }
-    return groups | decision_checks.CHECKS | headset_checks.CHECKS | record_checks.CHECKS
+    return groups | decision_checks.CHECKS | headset_checks.CHECKS | record_checks.CHECKS | prototype_checks.CHECKS
 
 
 def run_parallel(names, jobs, args):

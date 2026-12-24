@@ -37,20 +37,33 @@ function rescueChance(shortfall) {
   return rescueChances.get(shortfall);
 }
 
-function campaign(specialty, { finale = 17, discount = 1, useFerry = true, locked = false, force } = {}) {
+// Diagnostic options for experiments.cjs. The game has none of them.
+//   training  "any", "specialize" (only the starting skill) or "split" (two different skills).
+//             locked also restricts every approach, so it is a separate policy.
+//   forecast  points off the final target after a trained skill reads the Paper
+//             Forecast, for a different trained skill.
+//   order     the nine encounters in another order, each still in its own sector.
+function campaign(specialty, { finale = 17, discount = 1, useFerry = true, locked = false, force,
+  training: policy = "any", forecast = 0, order = scenes } = {}) {
+  if (!["any", "specialize", "split"].includes(policy)) throw new RangeError("Unknown training policy.");
   const initial = game.create(specialty, 2);
   const allowedSkills = locked ? [specialty] : skills;
+  const start = skills.map(skill => initial.skills[skill]);
+  const isTrained = (training, skill) => training[skills.indexOf(skill)] > start[skills.indexOf(skill)];
+  const trainable = training => allowedSkills.filter(skill =>
+    policy === "any" || (policy === "split" ? !isTrained(training, skill) : skill === specialty));
   const values = new Map();
 
-  function value(turn, hull, supplies, focus, training, ferry) {
-    const key = [turn, hull, supplies, focus, ...training, ferry].join(",");
+  function value(turn, hull, supplies, focus, training, ferry, reader = "") {
+    const key = [turn, hull, supplies, focus, ...training, ferry, reader].join(",");
     if (values.has(key)) return values.get(key);
-    const scene = scenes[turn];
+    const scene = order[turn];
     let best = 0;
     for (const choice of scene.choices) {
       if (!allowedSkills.includes(choice.skill)) continue;
       if (force && scene.id === force.encounter && choice.skill !== force.skill) continue;
-      const target = targetFor(scene, choice, ferry, finale, discount);
+      const helped = scene.id === "broadcast" && reader && reader !== choice.skill && isTrained(training, choice.skill);
+      const target = targetFor(scene, choice, ferry, finale, discount) - (helped ? forecast : 0);
       function after(hit, remainingFocus) {
         const outcome = hit ? choice.hit : choice.miss;
         const stock = supplies + outcome.supplies;
@@ -59,10 +72,11 @@ function campaign(specialty, { finale = 17, discount = 1, useFerry = true, locke
         if (turn === scenes.length - 1) return Number(hit);
         const nextStock = Math.max(0, Math.min(initial.maxSupplies, stock));
         const aid = useFerry ? nextFerry(scene, choice.skill, hit, ferry) : "";
-        if (!endings.has(scene.id)) return value(turn + 1, nextHull, nextStock, remainingFocus, training, aid);
+        const read = !forecast || scene.id !== "ledger" ? reader : hit && isTrained(training, choice.skill) ? choice.skill : "";
+        if (!endings.has(scene.id)) return value(turn + 1, nextHull, nextStock, remainingFocus, training, aid, read);
         let bestTraining = 0;
         const refilled = Math.min(initial.maxFocus, remainingFocus + 1);
-        for (const skill of allowedSkills) {
+        for (const skill of trainable(training)) {
           const trained = training.slice();
           trained[skills.indexOf(skill)]++;
           bestTraining = Math.max(bestTraining, value(turn + 1, nextHull, nextStock, refilled, trained, aid));
@@ -90,7 +104,7 @@ function campaign(specialty, { finale = 17, discount = 1, useFerry = true, locke
     values.set(key, best);
     return best;
   }
-  return value(0, initial.hull, initial.supplies, initial.focus, skills.map(skill => initial.skills[skill]), "");
+  return value(0, initial.hull, initial.supplies, initial.focus, start, "");
 }
 
 if (require.main === module) {
@@ -126,4 +140,4 @@ if (require.main === module) {
     }
   }
 }
-module.exports = { campaign, targetFor, nextFerry, rescueChance };
+module.exports = { campaign, scenes, targetFor, nextFerry, rescueChance };
