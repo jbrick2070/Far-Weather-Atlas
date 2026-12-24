@@ -208,35 +208,21 @@ function forecastReport(forecast) {
   for (const [name, passed] of Object.entries(gates)) console.log(`  ${passed ? "yes" : "NO "}  ${name}`);
 }
 
-const portion = value => Number.isNaN(value) ? "-" : share(value);
-
 function suppliesReport() {
   heading("Two supplies for one hull at a crossing, wins in percent");
-  const plain = skills.map(role => solver(role)), repairs = skills.map(role => solver(role, { repairs: true }));
-  row("Current rules", plain.map(item => item.value()));
+  const repairs = skills.map(role => solver(role, { repairs: true }));
+  row("Current rules", skills.map(role => solver(role).value()));
   row("With repairs", repairs.map(item => item.value()));
-  for (const at of [0, 1]) {
-    const totals = repairs.map(item => {
-      const sums = { offered: 0, repair: 0, carry: 0, all: 0, changed: 0 };
-      for (const state of item.goodPlay().filter(state => state.run.sector === at)) {
-        sums.all += state.weight;
-        const bestOf = repaired => Math.max(...state.choices.filter(choice => choice.repaired === repaired).map(choice => choice.value));
-        if (!state.choices.some(choice => choice.repaired)) continue;
-        sums.offered += state.weight;
-        const lead = bestOf(true) - bestOf(false);
-        if (lead >= clear) sums.repair += state.weight;
-        if (lead <= -clear) sums.carry += state.weight;
-        const training = repaired => preferred({ choices: state.choices.filter(choice => choice.repaired === repaired) }).skill;
-        if (training(true) !== training(false)) sums.changed += state.weight;
-      }
-      return sums;
-    });
-    console.log(`  Crossing ${at + 1}`);
-    row("  a repair is possible", totals.map(item => item.offered / item.all), share);
-    row("  then repairing leads by a point or more", totals.map(item => item.repair / item.offered), portion);
-    row("  then carrying leads by a point or more", totals.map(item => item.carry / item.offered), portion);
-    row("  then a repair changes the best training", totals.map(item => item.changed / item.offered), portion);
-  }
+  // How much a repair adds where the skiff can afford and use one.
+  const leads = repairs.map(item => item.reachable().filter(state => state.choices.some(choice => choice.repaired)).map(state => {
+    const best = repaired => Math.max(...state.choices.filter(choice => choice.repaired === repaired).map(choice => choice.value));
+    return best(true) - best(false);
+  }));
+  row("Reachable crossings where one is possible", leads.map(list => list.length), String);
+  row("  a repair helps at", leads.map(list => list.filter(lead => lead > 1e-9).length), String);
+  row("  most it adds, in points", leads.map(list => Math.max(...list)));
+  row("  a repair hurts at", leads.map(list => list.filter(lead => lead < -1e-9).length), String);
+  row("  most it costs, in points", leads.map(list => -Math.min(...list)));
 }
 
 function orderReport() {
