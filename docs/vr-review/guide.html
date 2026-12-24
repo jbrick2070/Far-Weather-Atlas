@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Far Weather Atlas · VR implementation guide</title>
+<style>
+:root{color-scheme:dark;background:#0b181b;color:#d6dfda;font:17px/1.62 system-ui,sans-serif;--accent:#ffc281;--line:#3f575b}
+*{box-sizing:border-box}
+body{margin:0}
+header{position:sticky;top:0;background:#0b181bf7;border-bottom:1px solid var(--line);z-index:1}
+nav,main{max-width:1050px;margin:0 auto;padding:18px clamp(16px,4vw,48px)}
+nav{display:flex;gap:12px 24px;flex-wrap:wrap;font-size:14px}
+nav a:first-child{margin-right:auto}
+nav a{text-decoration:none;font-weight:600}
+article{padding:28px 0 80px;border-bottom:1px solid var(--line)}
+h1,h2,h3{color:#f5ecda;letter-spacing:-.024em;line-height:1.16}
+h1,h2{font-family:Georgia,serif;font-weight:400}
+h1{font-size:clamp(36px,5vw,64px)}
+h2{font-size:clamp(30px,3vw,42px);margin-top:1.7em}
+h3{font-size:clamp(23px,2.35vw,32px);margin-top:2em;color:#a5d7cb}
+:target{scroll-margin-top:116px}
+strong{color:#f5ecda}
+li{margin:9px 0}
+a{color:var(--accent);text-underline-offset:3px}
+a:hover{color:white}
+img{display:block;max-width:100%;max-height:72vh;object-fit:contain;margin:auto}
+li,p,td,th{overflow-wrap:anywhere}
+code{color:#ffdbaf;font-size:.91em}
+pre,.table{overflow:auto;max-width:100%;background:#102226}
+pre{padding:18px}
+pre.prompt{white-space:pre-wrap;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{vertical-align:top;text-align:left;border-bottom:1px solid var(--line);padding:12px;min-width:120px}
+td:first-child{color:#a5d7cb;font-weight:600}
+th{color:#f5ecda;background:#1e3437}
+@media(max-width:640px){nav{gap:6px 14px}nav a:first-child{flex-basis:100%}ol,ul{padding-left:20px}table{min-width:560px}}
+@media print{header{display:none}:root,table,td,th,pre,code,td:first-child,strong,h1,h2,h3,a{color:black;background:white}article{break-before:page}tr{break-inside:avoid}pre{white-space:pre-wrap}}
+</style></head>
+<body>
+<header><nav><a href="index.html">← Visual review</a><a href="#plan">Build plan</a><a href="#assets">Meshy &amp; Tatami</a><a href="#prompts">Prompts</a></nav></header>
+<main><article id="plan"><h1>Far Weather Atlas · The view from the skiff</h1>
+<p><strong>Seated VR review and implementation plan</strong> • 19 December 2026 • v1.5.0 • <code>ecc6675</code></p>
+<p><a href="index.html">Compare the two views</a> · <a href="#assets">Meshy 7.5 and Comfy Tatami production guide</a> · <a href="#prompts">Art prompts</a></p>
+<p><strong>First build.</strong> Make the opening encounter work from the pilot's seat, from entry through a missed roll, Focus and the result. Let the player see the taped lamp, read three risks safely and watch the skiff respond. Add one pressure recorder that will stay with them for all nine encounters. Decide whether to expand the asset pipeline after that headset test.</p>
+<p><img alt="Cockpit art direction, with the taped lamp and a low weather recorder" src="cockpit.png"/></p>
+<p><em>Concept illustration. Use its material palette, wear and depth. The playable version needs the stakes, dice, targets, save warnings, controls and navigation shown in the design below.</em></p>
+<h2 id="what-to-keep">What to keep</h2>
+<ul>
+<li>The hand-applied red filter, three suit lamps, waxed forecast paper and shelter replies give this world a human scale. Put those clues in the player's sightline. Keep the existing custom buoy, ferry, moving dust front and victory atlas.</li>
+<li>Keep the seated frame stable. Leaning should reveal the side of a brass roller or a second layer of glass. Give motion to the instruments and distant machinery. Keep camera height, heading and horizon under the player's control.</li>
+<li>Keep the offline desktop and phone game as a complete alternate way to play. The existing engine already owns the dice, history and transitions. Preserve replay of old campaigns and leave balance unchanged during visual work.</li>
+</ul>
+<h2 id="what-the-review-found">What the review found</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Priority</th>
+<th>Evidence</th>
+<th>Player impact and decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0</td>
+<td><a href="../../vr.js#L148">VR hit regions and dwell</a> bind the entire card to a 1.6 s dwell. In the first Pilot choice, holding gaze on “pass costs 1 hull” at canvas (832, 301) entered rescue at 1.61 s.</td>
+<td>A player can roll while reading. Separate gaze activation from explanatory text. Keep the existing protection against a second action.</td>
+</tr>
+<tr>
+<td>P0</td>
+<td><a href="../../game.js#L243">Preview</a> describes nominal costs. <a href="../../game.js#L322">Settlement</a> takes unpaid supplies from hull. <a href="../../app.js#L486">VR rescue</a> always suggests saving Focus.</td>
+<td>At 1 hull and zero supplies, accepting a 2-supply penalty wrecks the skiff. At the final relay a miss ends the run. Show the real consequence before commitment.</td>
+</tr>
+<tr>
+<td>P1</td>
+<td><a href="../../vr.js#L5">Desk</a>, <a href="../../vr.js#L718">buoy transform</a> and <a href="../../app.js#L457">opening model</a>. The player initially sees a generic wreck. The buoy only appears after launch and specialty selection.</td>
+<td>The current console rises 19.4° above eye level. Start with the actual clue and put ordinary decisions on a low panel.</td>
+</tr>
+<tr>
+<td>P1</td>
+<td><a href="../../app.js#L22">Encounter art</a> and <a href="../../vr.js#L745">VR draws</a> give only <code>wake</code>, <code>lock</code> and <code>front</code> dedicated treatments. Six encounters use sector defaults.</td>
+<td>The workshop shows the same relay as the bowls. Three station events share one ring. Use a separate silhouette or focal point for each stop.</td>
+</tr>
+<tr>
+<td>P1</td>
+<td><a href="../../vr.js#L430">Geometry decoder</a> expands positions and per-face RGB. <a href="../../vr.js#L708">Mesh drawing</a> binds two attributes. Only the UI and map have textured surfaces.</td>
+<td>A detailed GLB or a set of material maps cannot appear in the current landmark shader as supplied. Add one optional UV path for the nearest instrument.</td>
+</tr>
+<tr>
+<td>P1</td>
+<td><a href="../../app.js#L491">Result adapter</a> flattens dice into a sentence. The red lamp, pouch and receiver stay unchanged after the approach.</td>
+<td>Use the stored roll to drive a readable dice strip and one consequence in the world.</td>
+</tr>
+<tr>
+<td>P2</td>
+<td><a href="../../app.js#L346">Flight log</a> says “Awaiting first roll” during the first pending rescue. <a href="../../app.js#L467">Cockpit navigation</a> offers the log only after a win.</td>
+<td>Display a read-only pending row. Add log, guide and sound to an auxiliary panel, available mid-run and after either ending. Retain Music and Exit VR.</td>
+</tr>
+<tr>
+<td>P2</td>
+<td><a href="../../vr.js#L734">Panel upload</a> re-sends the canvas on hover changes. The sky shades behind the panel. <a href="../../vr.test.cjs">Tests</a> cover file structure and startup cancellation.</td>
+<td>Measure frame time on hardware. Add render and input regression tests before increasing scene complexity.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sightline-experiment">Sightline experiment</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>From the centered seat</th>
+<th style="text-align:right"><a href="current.png">Current image</a></th>
+<th style="text-align:right"><a href="layout.png">Temporary layout</a></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Console pixels</td>
+<td style="text-align:right">1536 × 1024</td>
+<td style="text-align:right">1536 × 480</td>
+</tr>
+<tr>
+<td>Width × height, metres</td>
+<td style="text-align:right">2.10 × 1.40</td>
+<td style="text-align:right">2.10 × 0.65625</td>
+</tr>
+<tr>
+<td>Centre y, z, metres</td>
+<td style="text-align:right">−0.12, −1.65</td>
+<td style="text-align:right">−0.433125, −1.65</td>
+</tr>
+<tr>
+<td>Horizontal span</td>
+<td style="text-align:right">64.9°</td>
+<td style="text-align:right">64.9°</td>
+</tr>
+<tr>
+<td>Top / bottom elevation</td>
+<td style="text-align:right">+19.4° / −26.4°</td>
+<td style="text-align:right">−3.6° / −24.8°</td>
+</tr>
+<tr>
+<td>Vertical span</td>
+<td style="text-align:right">45.8°</td>
+<td style="text-align:right">21.1°</td>
+</tr>
+<tr>
+<td>Buoy x, y, z, metres</td>
+<td style="text-align:right">3.35, 5.95, −12</td>
+<td style="text-align:right">1.40, 1.55, −6</td>
+</tr>
+<tr>
+<td>Buoy centre elevation</td>
+<td style="text-align:right">25.5°</td>
+<td style="text-align:right">14.1°</td>
+</tr>
+</tbody>
+</table></div>
+<p>The study keeps the same horizontal width, pixel density and eye projection. It removes empty space, groups the choices horizontally and leaves the lamp near the forward view. Elevations come from the scene coordinates. They are independent of headset optics. The web viewer compares renders from the same simulated left eye. Treat the measurements as starting points for a seat test.</p>
+<p><img alt="Lower instrument deck rendered with existing assets" src="layout.png"/></p>
+<p>The study used the real WebGL renderer with temporary in-memory changes for the first Pilot choice. It tested the new gaze regions. The Guide label is illustrative. It does not implement the other screens. Meshy and Tatami were not used to make this comparison.</p>
+<h2 id="implementation-order">Implementation order</h2>
+<p>Each section can be reviewed as a separate change. Steps 1–3 can proceed with existing art. Build the recorder offline in parallel. Integrate it only after the new view and gaze selection work.</p>
+<h3 id="1--make-reading-safe-and-costs-truthful">1 · Make reading safe and costs truthful</h3>
+<p><strong>Files</strong> · <a href="../../vr.js#L25">vr.js</a>, <a href="../../app.js#L231">app.js</a>, <a href="../../game.js#L322">game.js</a>, <a href="../../expedition.test.cjs">expedition.test.cjs</a>, <a href="../../vr.test.cjs">vr.test.cjs</a>.</p>
+<ul>
+<li>Give action descriptions and activation keys separate rectangles. In gaze mode only the explicit verb starts the dwell ring. Controller select can retain the full card. Give Focus, training, relaunch and confirmation their own deliberate targets. Clear hover and dwell on mode change, tracking loss, reset and layout change. Preserve the lock until the player moves away. Keep the 500 ms same-position rescue guard and double-controller protection.</li>
+<li>Extract <code>projectOutcome(state, effect)</code> from settlement. Return capped hull and supplies, actual deltas, shortfall and whether the hull reaches zero. Use it for settlement and for both branches of the display. A failed broadcast is terminal even when hull survives. Keep this derived information out of saved history. Reuse one formatter across the desktop, VR and live announcement.</li>
+<li>On the Pressure Line case, display <strong>“Accepting this miss wrecks the skiff. No supplies remain.”</strong> At the final relay use <strong>“Accepting ends the expedition.”</strong> When a reward is capped, show the effective gain. Preserve narrative stakes and earned target reasons.</li>
+</ul>
+<p><strong>Reproduce</strong> with a new v2 Pilot and all dice showing one. Accept every miss using Rigger, Pilot, Rigger, train Pilot, then Pilot, Pilot. At <code>front</code>, roll Listener. Reload during rescue. Expect 1 hull, 0 supplies and 2 Focus. Accepting yields 0 hull and loss on advance. A successful Focus rescue must still spare the skiff. Test capped rewards, partial overflow, zero Focus, and final failure separately.</p>
+<p><strong>Done when</strong> reading any description for three seconds never changes state. Holding Roll for 1.59 s leaves it pending and 1.61 s commits once. Continuing to gaze at the previous position cannot spend Focus. Check the same actions through a controller and the desktop.</p>
+<h3 id="2--open-the-view-from-the-first-frame">2 · Open the view from the first frame</h3>
+<p><strong>Files</strong> · <a href="../../app.js#L457">cockpitView</a>, <a href="../../vr.js#L25">consolePanel</a>, <a href="../../vr.js#L561">cockpitGeometry</a>, <a href="../../vr.js#L649">deskPlate</a>, <a href="../../vr.js#L790">aim</a>, <a href="../../vr.js#L859">session loop</a>.</p>
+<ul>
+<li>Return a presentation-only <code>encounterId: "wake"</code> in the fresh brief and fresh specialty picker. Keep resumed encounters and debrief scenes intact. Aim for one short invitation, the visible lamp and one Launch control. Keep the complete brief available.</li>
+<li>Return structured action data from the existing adapter. Include ID, skill, label, pool, target, reward, miss cost, short description and any target adjustment. Use <code>approachView()</code> to preserve v1 Focus. Avoid splitting formatted strings. Show the three actions in their existing order.</li>
+<li>Introduce <code>layoutFor(view)</code> with a compact ordinary mode and an expanded reading mode. Start with the table above. Keep the original 1536 × 1024 surface for the atlas, log, long descriptions, fallback and v1 screens with a fourth action. Use a measured fit check before drawing. Move long prose to an explicit report page. Keep risks, adjusted targets and every executable choice visible.</li>
+<li>Make <code>panelPoint(layout,u,v)</code> and <code>intersectPanel(layout,origin,dir)</code> inverses. Use these for the screen quad, frame, supports, atlas, hit tests, pointer end and dwell lock. For the first flat panel, <code>x=(u−0.5)w</code>, <code>y=cy+(0.5−v)h</code>, <code>z=cz</code>. Intersect at <code>t=(cz−oz)/dz</code>. Reject behind, parallel, out-of-bounds and overly distant hits. Rebuild hit regions before processing input. If a tilt helps on hardware, rotate the shared basis once.</li>
+<li>In the tested 1536 × 480 layout the three cards begin at x = 26, 526 and 1026. Each is 482 px wide. The Roll regions start 12 px inside each card at y = 384 and measure 458 × 60. Start here and enlarge as needed in a headset. Keep the action name and risk attached to the same key.</li>
+<li>Reattach the frame supports to the active bottom edge. Keep a fixed sill behind the instrument panel. Use geometry for the window seals and recessed key edges. Retain the entry-height and heading anchor. Leave the player in control of the horizon.</li>
+</ul>
+<p><strong>Done when</strong> the red filter and pouch clear the panel and struts in both eyes during a ±12 cm lean. Every action and status remains readable without shrinking type. Check with v1 Focus, a damaged save banner, a ferry target change and the longest debrief. Compare the lowered and expanded modes over a ten-minute seated session.</p>
+<h3 id="3--make-the-dice-and-outcomes-visible">3 · Make the dice and outcomes visible</h3>
+<p><strong>Files</strong> · <a href="../../app.js#L137">persist</a>, <a href="../../app.js#L256">pendingCheck</a>, <a href="../../app.js#L457">cockpitView</a>, <a href="../../app.js#L522">dispatch</a>, <a href="../../game.js#L322">settlement</a>.</p>
+<p>Commit the engine transition and save it immediately. Pass the recorded faces, surges, Focus dice, total, target and outcome through the view. Show the result on the key bank. For a pending rescue keep the same faces and reveal only the bonus after spending. Skip the reveal on restore or reduced motion. A new frame must never consume RNG. Preserve the existing victory atlas timing and sound preferences.</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>On success</th>
+<th>On a settled miss</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catch its orbit</td>
+<td>The pouch leaves its hook. A pencilled bearing appears on the recorder.</td>
+<td>A fresh scrape catches light across the sill.</td>
+</tr>
+<tr>
+<td>Net the buoy</td>
+<td>The drum spins to a stop and the supply indicator reflects the actual gain.</td>
+<td>One strand hangs loose. The stock indicator drops.</td>
+</tr>
+<tr>
+<td>Tune the carrier</td>
+<td>A second trace resolves beneath the weather line.</td>
+<td>The trace fades as a cell goes dark.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start with Tune the carrier. It needs only the paper trace and light. Keep the filter red on every branch. For a detachable pouch, revise <a href="../../tools/art/buoy.py#L463">the buoy exporter</a> to emit a separate part. Preserve the original merged proxy as a fallback. No result-specific animation may imply success while Focus is pending.</p>
+<p><strong>Done when</strong> reload, VR exit, a second tab or skipping motion produces exactly the same roll and resources. A player can name the outcome without waiting for an animation. The final result and debrief share one victory reveal.</p>
+<h3 id="4--make-one-material-visible-in-vr">4 · Make one material visible in VR</h3>
+<p><strong>Files</strong> · proposed <code>tools/art/recorder.py</code>, <code>assets/recorder-mesh.js</code>, <a href="../../vr.js#L593">vr.js</a>, <a href="../../index.html#L20">index.html</a>, <a href="../../server.cjs#L8">server.cjs</a>, <a href="../../vr.test.cjs">vr.test.cjs</a>. Follow the <a href="#assets">asset guide</a> before generating.</p>
+<ol>
+<li>Keep the existing triangle-color path for landmarks. The current buoy has 5,048 triangles and the ferry 1,356. They are useful scale references. Avoid a runtime GLB dependency.</li>
+<li>Add a separate versioned package for the recorder. Start with local positions and UVs, indexed triangles, part ranges, physical bounds and an embedded WebP color atlas. A proposed packed vertex uses three signed 16-bit positions divided by 4096 and two unsigned 16-bit UVs divided by 65535. Use little-endian fields and unsigned 16-bit indices. Validate strides, counts, bounds, finite transforms and triangle area after quantization. Test a UV orientation marker. Split vertices at UV seams.</li>
+<li>Upload one static vertex buffer and one element buffer. Draw the baked case with a separate textured path using the panel shader's position and UV convention. Keep geometry and atlas allocated once per session and shared by both eyes. Use mipmaps on the static power-of-two atlas. Reserve a small dynamic region for the trace. Omit live displacement. Add normals and tangents through an explicit new vertex layout only after the lighting test warrants it.</li>
+<li>Package the chosen image data locally for offline play. Register the script with the release allowlist and HTML. Keep optional decoding out of the user gesture that requests XR. While loading, on image corruption or on a failed texture upload, retain the plain housing. Prevent late callbacks from touching an ended session. Delete textures, buffers and programs on cleanup.</li>
+<li>Profile with and without the recorder at the same pose. Start with ≤6k triangles, one 1024² color atlas, ≤2 extra draws per eye and ≤512 KiB additional packaged transfer for this test. These are proposed budgets. A 1024² RGBA8 atlas with mipmaps is about 5.33 MiB decoded. The study used six draws per eye, seven for the dust front or atlas. Separate hover highlighting from full-canvas upload if profiling shows stalls.</li>
+</ol>
+<p><strong>Done when</strong> the worn lip and roller remain distinct under both sector lights at actual viewing scale, the scene survives a missing asset and repeated session entry releases allocations. If textured detail disappears at seated distance, keep the simpler proxy.</p>
+<h3 id="5--give-all-nine-stops-a-visual-identity">5 · Give all nine stops a visual identity</h3>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Encounter</th>
+<th>What the player should see</th>
+<th>Production choice</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Silent Buoy · <code>wake</code></td>
+<td>A red filter taped over green glass, plus a pouch within reach of the skiff</td>
+<td>Reframe existing model. Add optional separate pouch.</td>
+</tr>
+<tr>
+<td>Spindle Field · <code>threads</code></td>
+<td>Bright taut cables and dark slack loops frame a safe gap</td>
+<td>Build a few thick procedural curves. Test for shimmer.</td>
+</tr>
+<tr>
+<td>A Door in the Dark · <code>lock</code></td>
+<td>Frost, three clipped lamps, a rail to match</td>
+<td>Keep ferry. Echo the transfer in the cockpit.</td>
+</tr>
+<tr>
+<td>Listening Bowls · <code>bowls</code></td>
+<td>One receiver answers out of sequence</td>
+<td>Reuse dish geometry at staggered depths. Preserve the story's 17-second interval without requiring a wait.</td>
+</tr>
+<tr>
+<td>Open Workshop · <code>tender</code></td>
+<td>A split hull, exposed bench and a jar of screws</td>
+<td>First standalone exterior after the station. Use one open silhouette and a close inset.</td>
+</tr>
+<tr>
+<td>Pressure Line · <code>front</code></td>
+<td>White dust goes dark. The brass roller loses its rim light.</td>
+<td>Reuse the 12 s clock and settled reduced-motion state.</td>
+</tr>
+<tr>
+<td>Broken Iris · <code>iris</code></td>
+<td>A jammed petal reveals a skiff-width opening</td>
+<td>Build one shared station with articulated petals. Show the sketch or damaged collar when relevant.</td>
+</tr>
+<tr>
+<td>Paper Forecast · <code>ledger</code></td>
+<td>A fresh pressure mark matches the recorder beside the player</td>
+<td>Reuse the station from a service-window view. Give the strip a close readable scale.</td>
+</tr>
+<tr>
+<td>Last Window · <code>broadcast</code></td>
+<td>A broken mast, low shelters, distinct replies</td>
+<td>Reframe the station toward the mast. Tie each warning route to a different response and retain the atlas.</td>
+</tr>
+</tbody>
+</table></div>
+<p>After the opener, prioritize the three station views. They replace the most repeated late-game image with one reusable asset. Then build cables and the workshop. Keep the warm Salt Verge, cool Choir Belt and storm-orange Needle's Eye palettes. Use hue plus shape and motion for every signal.</p>
+<p><strong>Desktop and phone</strong> · Render wide and phone-specific images from the same cleaned scenes. Add keys to <a href="../../app.js#L22">encounterArt</a>, preserve the <a href="../../app.js#L578">image fallback</a>, and include every delivered file in the HTML and server allowlist. Test object-fit cropping around 600 px and cards around 740 px. A 360 × 640 screen gave the opening art only 52 px of height. Prioritize the red filter there. Keep the text usable without images.</p>
+<h3 id="6--improve-decisions-without-changing-saved-rules">6 · Improve decisions without changing saved rules</h3>
+<ul>
+<li>In <a href="../../app.js#L346">logPage</a> and the cockpit log, derive a pending row from <code>state.pending</code>. Render decision-required text and dice without appending an entry. Replace it with one settled entry after the decision. Preserve scroll and focus on return.</li>
+<li>At each crossing show the resulting dice pool and any earned crew assistance beside the relevant future check. At the iris the Pilot sketch reduces 13 to 10. At the final broadcast it helps the Rigger, reducing 17 to 16. The bridge helps Listener and the lamp drill helps Pilot. A missed Pilot transfer can make the iris harder until the workshop repair. Read these from the same rules as <a href="../../game.js#L243">preview</a>.</li>
+<li>The <a href="../../tools/balance/candidate-model.cjs">v2 solver</a> gives optimal wins of 89.74% Pilot, 88.86% Rigger and 89.74% Listener. Across 81 single-choice constraints, the largest spread among approaches in each of seven encounters was under 0.007 percentage points. The ferry spread was 2.40–3.28 points and the finale 18.69–21.16. These results assume optimal play on every unconstrained decision. The existing early choices carry narrative value. Test whether players notice them before changing odds.</li>
+<li>If repeat play still feels solved, model one additional buoy-to-forecast consequence separately. <a href="../../game.js#L436">Restore</a> reconstructs the expedition from saved choices and rolls. Preserve v1 and v2 targets and introduce a new version if a rule change would alter replay.</li>
+</ul>
+<h2 id="verification-and-release">Verification and release</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Acceptance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Automated</td>
+<td>Run <code>npm test</code> and <code>node tools/balance/candidate-model.cjs --ferry 17</code>. Add the projected-loss, pending-log, replay, region and asset-decoding cases. Register any new test file in <a href="../../package.json">package.json</a>.</td>
+</tr>
+<tr>
+<td>Simulated stereo</td>
+<td>Track a small developer-only XR harness in <code>test/</code>. Check ray centre, edges, a miss, controller handoff, stale selections, dwell exit and re-entry, reference reset, both eyes and both lean directions. Test a reduced-motion run and a normal timed run.</td>
+</tr>
+<tr>
+<td>Real seated headset</td>
+<td>Record device, browser, resolution and refresh. Compare baseline and candidate at the same refresh. At 72 Hz one frame lasts 13.89 ms, at 90 Hz 11.11 ms. Measure frame-time percentiles, dropped frames, first-use decode pauses and hover cost, including storm and atlas. Require stable native cadence and no additional sustained misses.</td>
+</tr>
+<tr>
+<td>First-time player</td>
+<td>Ask where the buoy was tampered with, what the chosen miss costs and which control rolls. Observe the first 30 seconds without coaching. Check comfort, reach and reading after ten minutes.</td>
+</tr>
+<tr>
+<td>Offline and fallback</td>
+<td>Open extracted <code>index.html</code> offline and load the loopback site before disconnecting. Complete a campaign, resume v1 and v2, end on each failure route, re-enter VR, and repeat with absent or malformed optional art. Confirm no network dependency after load.</td>
+</tr>
+<tr>
+<td>Publication</td>
+<td>Review the complete game diff through Sonnet 5.5 before any authorized release. Record the actual model, device results and remaining limits. No publication is part of this review.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Evidence from this review.</strong> All 19 existing tests passed. Offline Chromium with software WebGL and a simulated XR session completed all nine encounters as Pilot with forced high rolls, both training screens, the victory chart and log. A separate forced miss exercised gaze, rescue lock and acceptance. The low-panel test sampled both eyes at neutral and a 12 cm right lean. Desktop and phone were inspected at 1366 × 768 and 360 × 640. No physical headset, natural player behavior, live GPU timing, spoken screen reader or generated 3D asset was verified.</p>
+<p><strong>Independent review.</strong> Claude Code returned <code>claude-opus-5-5</code> through the CLI. Its source review identified the high console, gaze hazard, material limitations and missing world reactions. I reproduced the gaze behavior and tested a flat, shorter layout first so the hit test stays simple. A tilted desk, sky pass reordering and foveation remain experiments for hardware measurements. The study and plan are separate from the game. No game code or publishing settings changed.</p>
+</article>
+<article id="assets"><h1>Building the pressure recorder</h1>
+<p><a href="index.html">Visual review</a> · <a href="#plan">Implementation and tests</a> · <a href="#prompts">Image prompts</a></p>
+<p><strong>First production test.</strong> Put a worn pressure recorder on the left sill. Use Meshy 7.5 to produce the housing, Blender to make the moving parts reliable, and Comfy Tatami for the enamel. Evaluate it from the actual seat before ordering more objects. Keep a plain beveled housing with the same footprint as the fallback and comparison.</p>
+<h2 id="1--choose-the-input-by-job">1 · Choose the input by job</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Use</th>
+<th>Acceptance check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="cockpit.png">Cockpit concept</a></td>
+<td>Light, scale and composition</td>
+<td>The buoy, paper strip and three actions form the visual hierarchy.</td>
+</tr>
+<tr>
+<td><a href="pressure-recorder.png">Recorder reference</a></td>
+<td>One 1254 × 1254 PNG for image-to-3D</td>
+<td>One connected prop, neutral background, complete silhouette. Preserve the right knob, open roller gap and left handle.</td>
+</tr>
+<tr>
+<td><a href="enamel-study.png">Enamel study</a></td>
+<td>Color and grain reference for a 2K material master</td>
+<td>A top-down sample. Repeat and inspect its edges before using it for tiling.</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are original built-in imagegen studies. The geometry, UVs and material maps are future deliverables. Keep the cockpit illustration out of both generation inputs. It contains many objects, perspective, shadows and type.</p>
+<h2 id="2--meshy-75">2 · Meshy 7.5</h2>
+<p><strong>Reference preparation.</strong> Use one well-lit object, an uncluttered background, a clear outline and limited perspective. A front three-quarter view shows the depth of the device. The current image exceeds Meshy’s 512 px recommendation. Keep image enhancement off to preserve the handle, paper slot and asymmetric knob. Inspect the model from above, both eyes, the back and a low side angle. A convincing front render can hide a fused handle or floating knob. <a href="https://docs.meshy.ai/en/webapp/image-to-3d">Meshy image guide</a></p>
+<p>If the far side matters and fails review, prepare consistent images of the <strong>same</strong> recorder. Use the <a href="https://docs.meshy.ai/en/api/v2/multi-image-to-3d">v2 multiview endpoint</a> with front first, then up to three supporting images. I would use right, top and back. Hold the lens, finish, knob side, lighting and proportions constant. Send separate files. Reject contradictory views before submission. Leave any side concealed inside the panel simple.</p>
+<p><strong>Route.</strong> The installed local MCP authenticated on 19 December 2026. Its image tool lists <code>latest</code> and omits the explicit <code>meshy-7.5</code> identifier and <code>add_low_poly</code>. The API currently maps <code>latest</code> to 7.5. For reproducibility use the <a href="https://docs.meshy.ai/en/api/v2/image-to-3d">native Image to 3D v2 API</a> for this particular test. A future hosted MCP can also be evaluated against the same requirements. The local connector retires on 15 March 2027. <a href="https://docs.meshy.ai/en/api/remote-mcp#move-from-local">Meshy migration guide</a></p>
+<h3 id="proposed-request-for-one-production-test">Proposed request for one production test</h3>
+<p>No task has been submitted. This is a request template for a build tool. Replace the placeholder with the original recorder file as a PNG data URI. Keep the token in the local credential store, outside the project. Use the authorization header in the native build process only.</p>
+<p><code>POST https://api.meshy.ai/openapi/v2/image-to-3d</code></p>
+<pre><code class="language-json">{
+  "image_url": "data:image/png;base64,&lt;recorder PNG bytes&gt;",
+  "ai_model": "meshy-7.5",
+  "geometry_resolution": "standard",
+  "image_enhancement": false,
+  "should_texture": false,
+  "should_remesh": false,
+  "target_formats": ["glb"],
+  "add_low_poly": true,
+  "low_poly_detail": "low",
+  "low_poly_target_formats": ["glb"]
+}
+</code></pre>
+<ul>
+<li><strong>Budget at review time</strong> is 20 Meshy credits for the standard mesh plus 10 for the low-poly companion, 30 total. The 20-credit route omits all three low-poly fields and leaves retopology to the artist. Ultra geometry adds 5. Recheck <a href="https://docs.meshy.ai/en/api/pricing">API pricing</a> before approval. Use Standard until a specific lost silhouette warrants Ultra. Geometry resolution and material resolution are independent.</li>
+<li><strong>Why this combination works.</strong> The high-detail GLB is the baking source. The optional companion carries UVs and a baked normal map. Its face count varies and its color comes from subsequent material work. A fixed polygon budget for secondary props favors Smart Topology as a separate choice. A 7.5 low-poly request does not guarantee any particular triangle count. <a href="https://www.meshy.ai/blog/meshy-7-5-launch">Meshy 7.5 overview</a> · <a href="https://docs.meshy.ai/en/api/v2/image-to-3d">v2 field definitions</a></li>
+<li><strong>Version details.</strong> Leave out the legacy <code>model_type</code> in v2. Omit <code>texture_model</code> with <code>should_texture: false</code>. A later textured v2 request must explicitly choose a compatible texture model. Keep the v2 payload separate from the older local MCP schema.</li>
+<li><strong>Job handling.</strong> Record the returned task ID immediately. Poll <a href="https://docs.meshy.ai/en/api/v2/tasks">the v2 task</a> at <code>GET /openapi/v2/tasks/{id}</code> with backoff. On uncertain creation, check existing tasks before retrying. After success verify <code>output.model_urls.glb</code> and separately check <code>output.low_poly.status</code> and <code>output.low_poly.model_urls.glb</code>. The main task can succeed while the companion fails. Save the returned files promptly. Keep signed download URLs and credentials out of logs and the repository.</li>
+<li><strong>Provenance.</strong> Retain input hash, model ID, geometry settings, selected task ID, resulting file hashes, artist edits and export version with the sources. The game only needs the derived local assets.</li>
+</ul>
+<h3 id="blender-cleanup">Blender cleanup</h3>
+<ol>
+<li>Set a proposed width of 0.28 m, front toward the seat, origin at the mounting base. Match the sill with a simple box first. Verify both eyes can see the dial without obscuring a choice or the lamp. Tune with a headset.</li>
+<li>Inspect underside, paper feed and handle. Remove floating fragments, fix winding, merge accidental seams, bevel the hand-contact edges. Separate the needle at its pivot, the roller around its axle and a curved paper strip. Rebuild tiny features likely to fuse. Draw the ink trace from game state.</li>
+<li>Check UV stretch with a grid, island padding at lower mip levels and consistent scale for paint. If topology or UVs change, rebake the high-to-low normal and ambient occlusion maps. Check for inverted relief in a moving light. Preserve the broad shapes even with all normal maps disabled.</li>
+<li>Start near 4,000 triangles for the assembled prop, with a 6,000-triangle review threshold. Compare smoothness and readability at the actual rendered size. Share one atlas across the case and sill where practical. Merge static parts. Keep needle and chart independently addressable.</li>
+<li>Inspect the mounted result alongside a simple handmade housing at identical size and light. Keep the cheaper version if neither the dial nor the profile is more legible from the seat.</li>
+</ol>
+<h2 id="3--comfy-tatami">3 · Comfy Tatami</h2>
+<p><strong>Local check.</strong> The selected ComfyUI source reported 0.49.2. Its template catalog lists <code>image_tatami_i2mat</code> and <code>image_tatami_t2mat</code>. The server was stopped at preflight, so node compatibility, weights, available VRAM and execution remain unverified. The catalog alone cannot establish readiness. At production time, check the live target, validate the chosen graph, resolve any missing dependencies and check available GPU memory before the first material.</p>
+<ol>
+<li><strong>Start flat.</strong> Use an orthographic, evenly lit close-up of one surface at a known scale. Aim for a 2048 × 2048 master. The supplied 1254 px enamel study is a color and wear reference. Its mean absolute edge jump left-to-right was 2.52 RGB levels per channel versus 1.28 between interior neighbors. Top-to-bottom measured 2.66 versus 2.01. Follow these measurements with a visual seam test.</li>
+<li><strong>Establish the tile.</strong> Inspect a half-width and half-height offset with Comfy’s Offset Image node, then a 3 × 3 repeat. If seams or repeated scratches survive, make a new 2K source with both tiling axes enabled using a compatible local workflow. Use the <a href="https://comfy.org/hub/workflows/comfy-tatami-text-to-material/">Text to Material template</a> when starting from a prompt. Keep letterforms, fasteners and corner wear off the repeating tile. <a href="https://blog.comfy.org/p/comfy-tatami-open-weight-pbr-material">Comfy’s tiling and input recommendations</a></li>
+<li><strong>Estimate.</strong> Feed the approved seamless master into <a href="https://comfy.org/hub/workflows/comfy-tatami-image-to-material/">Image to Material</a>. Preserve the template's matching per-map LoRAs, embeddings and single-step settings. Keep both axes consistent in <code>SeamlessTiling</code>, <code>VAEEncodeSeamless</code> and <code>VAEDecodeSeamless</code>. Turn both off across all three for a standalone non-repeating insert. A seamless source is still necessary for a seamless repeat.</li>
+<li><strong>Store the masters.</strong> Keep base color and normal as RGB, roughness and ambient occlusion as grayscale, and height as 16-bit grayscale. The stock workflow produces five outputs. Author metalness using material IDs and hand-painted chips. Enamel, paper and rubber are dielectric. Bare brass and exposed steel use a separate metal mask. <a href="https://huggingface.co/Comfy-Org/Comfy-Tatami">Comfy model card</a> · <a href="https://blog.comfy.org/p/comfy-tatami-open-weight-pbr-material">Comfy material limitations</a></li>
+<li><strong>Light and inspect.</strong> Treat base color as sRGB. Treat masks, roughness, height and normals as non-color data. Check the light direction on a bevel and the green channel of the normal map in the target renderer. Blend material microdetail with the housing bake in tangent space, preserving the large forms. Avoid double-darkening occlusion. Check under warm rim light, cool diffuse light and the Pressure Line shadow. If the grain sparkles in motion, reduce its strength or filter it more aggressively.</li>
+<li><strong>Ship the smallest convincing version.</strong> Bake a single 1024² shaded color atlas for the first WebGL test. Keep high-resolution maps for Blender and desktop stills. Add live normals and packed roughness only after an A/B test shows a gain under changing light. Never bake button labels, current resources or dice into the case.</li>
+</ol>
+<h2 id="4--production-handoff">4 · Production handoff</h2>
+<ul>
+<li><strong>Geometry</strong> goes from the approved GLBs through the Blender cleanup scene to an offline mesh package. Use the existing RGB proxy for distant landmarks. Add UVs for the close recorder using the <a href="#4--make-one-material-visible-in-vr">renderer plan</a>.</li>
+<li><strong>Surface</strong> goes from a verified seamless master through Tatami and the manually prepared metal mask to one baked atlas. Keep the paper trace dynamic and independent of the texture.</li>
+<li><strong>Review</strong> the result from seated neutral, a 12 cm lateral lean in both directions and a close look at the dial. With the texture disabled the device must still be recognizable. Without the device the roll, Focus choice and ending must still work.</li>
+</ul>
+</article>
+<article id="prompts"><h1>Image prompts · Far Weather Atlas</h1>
+<p>These three original images were generated with the built-in imagegen tool for art direction. The concept is the design reference for the isolated recorder. The enamel swatch is an independent surface study. <a href="#assets">Asset guide</a> · <a href="index.html">Visual comparison</a></p>
+<h2 id="cockpit-concept">Cockpit concept</h2>
+<p><a href="cockpit.png">cockpit.png</a> • 1672 × 941</p>
+<pre class="prompt"><code class="language-text">Use case: stylized-concept
+Asset type: original full-bleed widescreen VR game art direction frame for Far Weather Atlas, an intimate seated salvage adventure. One coherent landscape image, 16:9.
+Primary request: The Silent Buoy. Show exactly what the player sees through their eyes, sitting in the small hard-working weather skiff, looking straight through a broad, geometrically believable wraparound trapezoidal windshield into the Salt Verge in deep space. No person or hands. Design a place one could spend an hour. The artistry and polish of a handcrafted premium sci-fi game, tactile physically rendered materials, atmospheric cinematic light, distinctive restrained painted hard-surface forms.
+Composition: the unobstructed window is the upper two thirds. One arresting, clearly readable large nearby weather buoy hovers just right of center in open space, about a third of frame height. Asymmetric salt-scoured ivory cylindrical instrument with a deeply inset round RED glass beacon, a creased translucent red filter clumsily taped diagonally OVER the lamp with two torn strips, a little ochre supply pouch clipped below, exposed black ribs, an antenna and one bent fin, tipped ten degrees. A thin sunlit ochre planetary crescent at upper left, a fine diagonal trail of pale salt crystals lit like sea spray across blue-black emptiness. Silhouette, scale and beautiful negative space. Quiet and lonely, no combat.
+The lower third is an actual modeled, terraced low instrument console one can lean over, with a long horizontal dashboard, a tactile analog pressure recorder on the left unspooling a strip of cream paper with a thin ink graph, three broad shallow luminous mechanical selector keys side by side across bottom center, simple warm ivory type labeled exactly "Catch its orbit", "Net the buoy", "Tune the carrier". One small physical instrument reads "HULL 6   SUPPLIES 3   FOCUS 2". A small recessed smoked-glass readout says "The Silent Buoy". Intentional breathing room. Text lives only on the instruments. Beautiful deep petrol enamel, charcoal rubber seals, rubbed-through paint on corners, brass fasteners, muted warm backlit ivory lettering, a few restrained sea green lights. Cool starlight on the right-hand sill, amber reflected sunlight kisses the left frame. Sparse deliberate exposed repairs. Rich detail at hand, bold shapes in the distance. No huge monitor, no floating UI, no overlay, no poster title, no panels above the sill, no visible headset, no split screen, no watermarks, no lens flares, no busy greeble walls.
+</code></pre>
+<h2 id="pressure-recorder">Pressure recorder</h2>
+<p><a href="pressure-recorder.png">pressure-recorder.png</a> • 1254 × 1254 • Reference image <a href="cockpit.png">cockpit.png</a></p>
+<pre class="prompt"><code class="language-text">Use case: product-mockup
+Asset type: a single isolated original 3D game prop design reference for image-to-3D modeling.
+Use the instrument in the bottom left of the attached cockpit concept as the design reference. Extract and resolve that pressure chart recorder into ONE standalone object in an unobstructed three-quarter front view, seeing the front, the right side and a little of the top. Square studio packshot on a seamless plain neutral pale gray background, shadowless diffuse lighting, near orthographic 85mm lens. The entire object centered and visible with generous clear margins.
+A compact, humane marine barograph module for a battered salvage skiff, as wide as it is deep, low heavy rectangular housing with big rounded corners in dark petrol blue-green enamel, charcoal gasket around a raised half-moon cream analog pressure dial with a fine black needle on the back edge. A recessed cream chart roll on a broad central ramp slopes toward the viewer. A strip of warm ivory recording paper with one thin ink pressure trace passes over one large warm brass horizontal roller and ends flush at the lip. Two hefty brass cheek plates support the roller. One large ridged winding knob fitted to the right side. Low mounting base sits flat. A few precise fasteners, tasteful patches of chipped paint at corners, clean broad legible shapes with restrained surface detail. Believable sturdy machinery. Single connected object with readable separations for later 3D modeling. No loose wires, no floating pieces, no screens, no scenery or dashboard, no other objects, no lettering, no numbers or brand, no diagram, no inset images, no border or watermark.
+</code></pre>
+<h2 id="enamel-study">Enamel study</h2>
+<p><a href="enamel-study.png">enamel-study.png</a> • 1254 × 1254 • Check repeat seams before using for material estimation.</p>
+<pre class="prompt"><code class="language-text">Use case: photorealistic-natural
+Asset type: original square source swatch for a physically based material estimator, intended for a painted-metal instrument housing in a weather skiff.
+One full-bleed, edge-to-edge, seamless repeatable 1:1 flat texture of aged dark petrol blue-green baked enamel paint over metal, with subtle low-contrast fine orange-peel enamel tooth, a few rare tiny flecks where the paint has chipped away to dull warm bronze-gray primer, and scarce shallow irregular hairline scratches. Approximately 25 cm field of view. More than 98 percent is unbroken rich deep muted petrol enamel paint, approximate sRGB #244347. Quiet enough to work on instruments in a headset. Uniform wear scale and density from edge to edge. Orthographic perfectly perpendicular top-down cross-polarized material scan under completely even, diffuse light. Flat color, no specular glints, no vignette, no light gradient, no shadow. Match left and right edges and top and bottom edges. No borders, no scenes or any objects, no seams, rivets, holes, panels, text, markings, patterns, rust patches or flakes at the borders.
+</code></pre>
+</article></main>
+</body>
+</html>

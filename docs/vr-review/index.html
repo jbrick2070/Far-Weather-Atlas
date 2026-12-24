@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The view from the skiff · Far Weather Atlas</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#f5ecda;--salt:#a9c1ba;--copper:#ffc281;--ink:#0b181b;--line:#304246}
+body{margin:0;background:var(--ink);color:var(--paper);font:17px/1.55 system-ui,sans-serif}
+main,header,footer{max-width:1420px;margin:auto;padding-inline:clamp(20px,5.8vw,96px)}
+header,footer,.compare{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{min-height:76px;padding-block:17px}
+.small,header,footer{font:600 12px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.105em;text-transform:uppercase;color:var(--salt)}
+header strong,.small,em{color:var(--copper)}
+em{font-style:normal}
+svg{width:28px;vertical-align:middle;margin-right:10px}
+a{color:var(--copper);text-decoration-thickness:1px;text-underline-offset:5px}
+a:hover{color:#fff}a:focus-visible,label:focus-visible{outline:3px solid var(--copper);outline-offset:5px}
+section{padding-block:clamp(32px,4.4vw,74px);border-top:1px solid var(--line)}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+h1,h2,h3{font-family:Georgia,serif;font-weight:400;line-height:1.07;letter-spacing:-.035em}
+h1{font-size:clamp(43px,5.8vw,88px)}
+h2{font-size:clamp(32px,4vw,60px);margin:12px 0 17px}
+h3{font-size:clamp(28px,2.8vw,44px);margin:8px 0 16px}
+p{color:#c6d5d0;max-width:62ch}p+p{margin-top:16px}
+.open,.row,.pair{display:grid;gap:clamp(24px,4.3vw,68px);align-items:center}
+.open{grid-template-columns:1.3fr 1fr;margin-bottom:26px}
+.open p{font-size:clamp(17px,1.42vw,23px)}
+.row{grid-template-columns:1.3fr 1fr}
+.pair{grid-template-columns:1fr 1fr;align-items:start}
+img{display:block;width:100%;height:auto}
+figure a{display:block}
+figcaption{font-size:14px;color:var(--salt);padding-top:10px}
+figure.hero img{border-radius:3px}
+input[type=radio]{position:absolute;width:1px;height:1px;opacity:0}
+.controls{display:inline-flex;border:1px solid #59716f;border-radius:5px}
+.controls label{cursor:pointer;font-size:15px;font-weight:650;padding:10px 16px;color:var(--salt)}
+#old:checked ~ .compare label[for=old],#new:checked ~ .compare label[for=new]{background:var(--copper);color:var(--ink)}
+#old:focus-visible ~ .compare label[for=old],#new:focus-visible ~ .compare label[for=new]{outline:3px solid white;outline-offset:5px}
+#old:checked ~ .row .after,#new:checked ~ .row .before{display:none}
+.compare{margin-bottom:24px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:20px 0;margin:24px 0}
+dt{font-size:14px;color:var(--salt)}
+dd{font-size:clamp(28px,3vw,42px);color:var(--copper);font-variant-numeric:tabular-nums;line-height:1.36}
+.pair{margin-top:32px}
+.pair img{aspect-ratio:1;object-fit:cover}
+.pair .small{margin-top:24px}
+.strap{color:var(--salt);font-size:14px;margin-top:18px}
+footer{padding-block:24px 48px}
+@media(max-width:830px){.open,.row,.pair{grid-template-columns:1fr}.compare{gap:8px}.controls{margin:10px 0}.pair{gap:40px}header{font-size:11px}header span{display:none}}
+</style>
+</head>
+<body>
+<header><strong><svg viewBox="0 0 42 36" aria-hidden="true"><path fill="currentColor" d="m1 30 19-26 2 11-11 15zm15 0 9-13 8-2-10 15zm11 0 8-11 5 11z"/></svg>Far Weather Atlas</strong><span>Seated VR &nbsp; / &nbsp; Design review</span><a href="guide.html">Build plan ↗</a></header>
+<main>
+<section>
+<div class="open"><h1>The view from<br>the skiff</h1>
+<p>A green weather lamp has been taped over in red. Let the player see that somebody was here before they read a word.</p></div>
+<figure class="hero"><a href="cockpit.png"><img src="cockpit.png" width="1672" height="941" alt="A weathered green cockpit with an analog paper recorder, three lit keys and a broad window framing a taped red buoy."></a>
+<figcaption>Art direction for The Silent Buoy. The in-game controls also need dice, targets and risks. This illustration sets the materials and lighting.</figcaption></figure>
+</section>
+<section>
+<input type="radio" name="view" id="old" aria-label="Current cockpit"><input type="radio" name="view" id="new" aria-label="Lower console study" checked>
+<div class="compare"><div><div class="small">01 &nbsp; / &nbsp; Composition</div><h2>Give the buoy room.</h2></div>
+<div class="controls"><label for="old">Current</label><label for="new">Lower console</label></div></div>
+<div class="row">
+<figure>
+<a class="before" href="current.png"><img src="current.png" alt="Current cockpit. A high console obscures the forward view. The buoy is small and high to the right." width="1200" height="1000"></a>
+<a class="after" href="layout.png"><img src="layout.png" alt="Same viewpoint with a shorter console, an enlarged buoy and three explicit Roll keys below the risk text." width="1200" height="1000"></a>
+<figcaption>Same simulated left eye, projection and game assets. Select either view above to compare.</figcaption>
+</figure>
+<div>
+<div class="before"><h3>The current view</h3><p>The panel extends 19° above eye level. The red lamp and the supply pouch compete for a sliver of glass above it.</p>
+<dl><div><dt>Panel height in view</dt><dd>45.8°</dd></div><div><dt>Buoy elevation</dt><dd>25.5°</dd></div></dl>
+<p>In a gaze test, looking at the line about losing hull for 1.61 seconds rolled the dice. A player can make a decision while still reading it.</p></div>
+<div class="after"><h3>A lower instrument panel</h3><p>Keep the width and move the top edge just below eye level. Bring the buoy closer so the player can pick out both pieces of tape and the pouch.</p>
+<dl><div><dt>Panel height in view</dt><dd>21.1°</dd></div><div><dt>Buoy elevation</dt><dd>14.1°</dd></div></dl>
+<p>In this study the risk text is safe to read. A separate <em>Roll</em> key accepts the gaze selection. All three approaches stay visible.</p></div>
+<p class="strap">This is a temporary WebGL layout test for the opening choice. Full menus, physical comfort and headset timing still need testing.</p>
+</div></div>
+</section>
+<section>
+<div class="small">02 &nbsp; / &nbsp; First asset</div>
+<h2>Build one instrument.</h2>
+<p>Put the recorder on the left sill. When the warning comes in, the needle catches and the paper advances. At the station the player will recognize the same pattern on the forecast strip.</p>
+<div class="pair">
+<div><a href="pressure-recorder.png"><img src="pressure-recorder.png" alt="Isolated pressure recorder with a brass roller, paper graph and needle." width="1254" height="1254"></a>
+<div class="small">Meshy 7.5 &nbsp; / &nbsp; Geometry reference</div><h3>The pressure recorder</h3>
+<p>Start with the housing. Give the moving needle and the paper their own geometry in Blender. Check the dial and roller from both eyes before spending time on small screws.</p></div>
+<div><a href="enamel-study.png"><img src="enamel-study.png" alt="Close view of fine, dark blue-green enamel with restrained surface wear." width="1254" height="1254"></a>
+<div class="small">Comfy Tatami &nbsp; / &nbsp; Material reference</div><h3>Petrol enamel</h3>
+<p>Use the swatch to establish scale and color. Make a seamless 2K master, then estimate the maps. Place rubbed brass at contact edges by hand. Leave the paper and labels clean.</p></div>
+</div>
+<p class="strap">These two images are input studies. No Meshy or Tatami job was run. <a href="guide.html#assets">Meshy and Tatami settings</a> · <a href="guide.html#prompts">Image prompts</a></p>
+</section>
+<section class="row">
+<figure><a href="iris.png"><img src="iris.png" width="1200" height="1000" alt="Current Broken Iris encounter with a small angular docking ring high above the console."></a><figcaption>Current game · The Broken Iris · Simulated left eye</figcaption></figure>
+<div><div class="small">03 &nbsp; / &nbsp; Next three scenes</div>
+<h2>Return to the same station.</h2>
+<p>Approach the jammed petals at the iris. Read the paper trace through a service window. Look up to the broken mast and see the shelters answer, one by one.</p>
+<p>One station with three compositions gives the last sector a sense of arrival. A sketch, a hand on the receiver or three answering lamps can show how the ferry crew changed the outcome.</p>
+<p><a href="guide.html">Read the engineering plan and test cases ↗</a></p></div>
+</section>
+</main>
+<footer><span>Far Weather Atlas &nbsp; / &nbsp; v1.5.0 &nbsp; / &nbsp; ecc6675</span><span>19 December 2026</span></footer>
+</body>
+</html>
