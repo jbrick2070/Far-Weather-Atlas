@@ -44,9 +44,11 @@ def saved(page, slot=CAMPAIGN):
 
 
 class Rig:
-    def __init__(self, browser, *, reduced_motion):
+    def __init__(self, browser, *, reduced_motion, address=GAME):
+        # The file is offline from the start. A served page disconnects once it has loaded.
+        self.address = address
         self.context = browser.new_context(
-            offline=True,
+            offline=address == GAME,
             viewport={"width": 1366, "height": 768},
             reduced_motion=reduced_motion,
         )
@@ -57,10 +59,10 @@ class Rig:
         self.network = []
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))
         self.page.on("request", self.record_network)
-        self.page.goto(GAME, wait_until="load")
+        self.page.goto(address, wait_until="load")
 
     def record_network(self, request):
-        if request.url.startswith(("https://", "http://")):
+        if request.url.startswith(("https://", "http://")) and not request.url.startswith(self.address):
             self.network.append(request.url)
 
     def run(self, expression, arg=None):
@@ -217,13 +219,13 @@ def desktop_action(page, action, *, within="main"):
 
 
 @contextmanager
-def local_game():
+def local_game(root=ROOT):
     with socket.socket() as port_test:
         port_test.bind(("127.0.0.1", 0))
         port = port_test.getsockname()[1]
     url = f"http://127.0.0.1:{port}/"
     server = subprocess.Popen(
-        ["node", "server.cjs", "--port", str(port)], cwd=ROOT,
+        ["node", "server.cjs", "--port", str(port)], cwd=root,
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
     )
     try:
