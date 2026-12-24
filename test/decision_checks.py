@@ -3,6 +3,8 @@
 import json
 from contextlib import contextmanager
 
+from playwright.sync_api import Error
+
 from browser_support import BROWSER_TIMEOUT, CAMPAIGN, GAME, LEGACY, MISSING_MUSIC, saved, settle
 
 
@@ -385,10 +387,17 @@ def check_audio(browser):
             store(page, "game => game.create('pilot', 2)")
             page.reload()
             message, button = page.locator("#music-status"), page.locator("#music-button")
+            # A track is due only during an expedition, so the reload must have found it.
+            page.locator("main h1", has_text="The Silent Buoy").wait_for()
             page.wait_for_timeout(50)
             assert message.inner_text() == "" and message.bounding_box()["height"] == 0
             act(page, "music")
-            message.get_by_text("could not load").wait_for()
+            assert button.get_attribute("aria-pressed") == "true", "Music did not turn on"
+            try:
+                message.get_by_text("could not load").wait_for()
+            except Error as failure:
+                raise AssertionError(page.evaluate("""() => ({player: typeof ExpeditionMusic, hidden: document.hidden,
+                  button: document.querySelector('#music-button').innerText, storage: {...localStorage}})""")) from failure
             assert "No music" in button.inner_text() and button.get_attribute("aria-pressed") == "true"
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
             act(page, "roll-pilot")
