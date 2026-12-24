@@ -3,6 +3,7 @@
   "use strict";
 
   // Vector helpers and the three middle-sector models. The art tools draw the same models.
+  if (!window.EncounterGeometry) return; // The page plays on and explains that the headset view is missing
   const { add, sub, scale, normalize, cross, faces, quad, beamGeometry, model } = window.EncounterGeometry;
   const width = 1536;
   const height = 1024;

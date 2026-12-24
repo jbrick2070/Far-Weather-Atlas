@@ -160,7 +160,7 @@ def check_odds_headset(browser):
     rig = headset(browser, "gaze", "game => game.create('pilot', 2)")
     rescues = rig.run(WORST_ROLLS)
     assert len(rescues) == 27
-    heights = set()
+    heights, causes = set(), 0
     for run in rescues:
         rig.run(SHOW_RUN, run)
         check = rig.run("run => FlightRecord.pending(run)", run)
@@ -168,11 +168,15 @@ def check_odds_headset(browser):
         assert rig.view()["rescue"], where
         heights.add(rig.check_panel()["height"])
         text = words(rig, left=0, right=1536)
-        for part in (f"{check['shortfall']} short.", check["refill"], check["acceptDetail"]):
+        cause = rig.run("run => FlightRecord.cause(FlightRecord.pending(run))", run)
+        causes += bool(cause)
+        for part in (f"{check['shortfall']} short.", check["refill"], check["acceptDetail"], cause,
+                     "" if check["endsOnMiss"] else check["stakes"]):
             assert all(word in text for word in part.split()), (where, part, text)
         promise = "It passes this check." if check["chance"] == 1 else check["odds"]
         assert all(word in text for word in promise.split()), (where, promise, text)
     assert heights == {480}, f"A rescue left the compact console: {heights}"
+    assert causes >= 2, "No rescue showed why its target changed"
     crossings = rig.run(CROSSINGS)
     for run in crossings:
         rig.run(SHOW_RUN, run)
@@ -276,6 +280,13 @@ def check_download_status(browser):
         expect(line).to_have_text(ready)
         expect(spoken).to_have_text(ready)
         rig.context.route("**/roll-gauge.js*", blocked)
+        rig.page.reload(wait_until="load")
+        expect(line).to_have_text("Part of the headset view did not load. Reload to try again.")
+        rig.context.route("**/encounter-geometry.js*", blocked)
+        rig.page.reload(wait_until="load")
+        desktop_action(rig.page, "vr", within="header")
+        expect(rig.page.locator("dialog")).to_contain_text("The headset view did not load. Reload the page and try again.")
+        rig.context.route("**/victory-atlas.js*", blocked)
         rig.page.reload(wait_until="load")
         expect(line).to_have_text("Part of the game did not load. Reload to try again.")
         rig.close()

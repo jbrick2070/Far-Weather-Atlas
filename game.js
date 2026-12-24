@@ -259,7 +259,8 @@
     let stakes = describe(pattern, reward, cost);
     if (miss.wrecked) stakes += " A miss wrecks the skiff.";
     const acceptDetail = final ? "Accepting ends the expedition."
-      : miss.wrecked ? "Accepting this miss wrecks the skiff." + (miss.shortfall ? " No supplies remain." : "")
+      : miss.wrecked ? "Accepting this miss wrecks the skiff." +
+        (!miss.shortfall ? "" : state.supplies ? " Your supplies cannot cover the cost." : " No supplies remain.")
       : `Lose ${cost}. Keep your Focus.`;
     return { hit, miss, stakes, endsOnMiss: final || miss.wrecked, acceptDetail };
   }

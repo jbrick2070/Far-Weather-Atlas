@@ -47,7 +47,9 @@
     return {
       ...run.pending, ...check, label: choice.label, total, shortfall, chance,
       odds: chance === 1 ? "1 Focus passes this check" : `${percent(chance)} chance with 1 Focus`,
-      refill: refilled ? `The crossing ahead returns 1 Focus. Spend now and you still start the next sector with ${run.maxFocus}.` : ""
+      refill: !refilled ? "" : check.endsOnMiss
+        ? `If it passes, the crossing ahead returns 1 Focus and you still start the next sector with ${run.maxFocus}.`
+        : `The crossing ahead returns 1 Focus. Spend now and you still start the next sector with ${run.maxFocus}.`
     };
   }
 
@@ -106,11 +108,11 @@
       legacy ? { icon: "focus", title: "Spend Focus before a roll",
         body: "Switch on Focus to add one die to your next action. The charge is spent whether you pass or miss." }
       : { icon: "focus", title: "Use Focus after a miss",
-        body: "The console shows how far short you rolled and the chance that one more die covers it. Spend one Focus to add that die, or accept the miss and keep the charge. You can spend once per check. A six adds another face, up to two extra rolls." },
+        body: "The console shows how far short you rolled and the chance that one more die covers it. Spend one Focus to add that die, or accept the miss and keep the charge. The charge is spent whether you pass or miss. You can spend once per check. A six adds another face, up to two extra rolls." },
       { icon: "diagonal", title: "Train at each crossing",
         body: "You cross between sectors twice. Each crossing adds a permanent die to one skill and returns one Focus charge. You start with two charges and never hold more than two." },
       ...(legacy ? [] : [{ icon: "route", title: "Bring a little help forward",
-        body: "At the ferry, each approach can earn help for a different way to dock and to send the final warning. The approach cards show what you can bring along. The flight log records what you earned." }]),
+        body: "At the ferry, each approach can earn help with docking at the station and with one way to send the final warning. The approach cards show what you can bring along. The flight log records what you earned." }]),
       { icon: "hull", title: "Keep the skiff running",
         body: "An approach shows its risks before you commit. When a cost exceeds your supplies, the shortfall damages the hull. At zero hull, your expedition ends. Your flight log records every roll." }
     ];

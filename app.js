@@ -120,8 +120,9 @@
 
   // Pictures and music stay in memory once they load, so a served page can say when
   // this tab no longer needs the server. A game opened from its folder is already local.
-  const optionalParts = ["FallowVR", "ExpeditionMusic", "VictoryAtlas", "FerryMesh", "BuoyMesh", "PressureRecorder",
-    "EncounterGeometry", "NeedleStation", "CockpitFinish", "CockpitFittings", "RollGauge"];
+  const pageParts = ["ExpeditionMusic", "VictoryAtlas"];
+  const headsetParts = ["FallowVR", "EncounterGeometry", "FerryMesh", "BuoyMesh", "PressureRecorder",
+    "NeedleStation", "CockpitFinish", "CockpitFittings", "RollGauge"];
   const pictures = new Map(Array.from(document.querySelectorAll("link[rel=preload][as=image]"),link => [link.href,null]));
   let download = "";
   function keepPicture(path) {
@@ -142,8 +143,9 @@
     const [tracks] = await Promise.all([score?.missing(again),
       ...Array.from(pictures.keys()).filter(path => !pictures.get(path)).map(keepPicture)]);
     const files = (tracks || 0) + Array.from(pictures.values()).filter(image => !image).length;
-    const broken = optionalParts.some(name => !window[name]);
-    const result = broken ? "Part of the game did not load. Reload to try again."
+    const lost = parts => parts.some(name => !window[name]);
+    const broken = lost([...pageParts, ...headsetParts]);
+    const result = broken ? `Part of the ${lost(pageParts) ? "game" : "headset view"} did not load. Reload to try again.`
       : files ? `${files} ${files === 1 ? "file" : "files"} did not load`
       : "Everything is loaded. This tab also plays offline.";
     showDownload(files && !broken ? result + ' <button data-act="download">Try again</button>' : result);
@@ -333,8 +335,9 @@
     const consequence = check.endsOnMiss
       ? `<strong class="loss">${esc(check.acceptDetail)}</strong>`
       : esc(check.stakes);
+    const choice = check.endsOnMiss ? "Spend one to add a die to this roll." : "Spend one to add a die to this roll, or accept the miss and keep it.";
     return `<div class="page-panel result-panel"><p class="eyebrow">${esc(check.label)}</p><h2 class="section-title" id="rescue-heading" tabindex="-1">${check.shortfall} short · ${check.odds}</h2>
-      ${rolls(check)}<p class="prose">${consequence}</p><p class="prose">You have ${state.focus} Focus left. Spend one to add a die to this roll. ${check.refill}</p>
+      ${rolls(check)}<p class="prose">${consequence}</p><p class="prose">You have ${state.focus} Focus left. ${choice} ${check.refill}</p>
       <div class="ending-actions">${button("rescue-spend","Spend 1 Focus","primary","focus")}${button("rescue-accept","Accept miss","secondary")}</div></div>`;
   }
   function changes(last) {
@@ -606,7 +609,7 @@
     const heading = `Sector ${state.sector+1} · ${sector.name} · Encounter ${state.node+1}/${sector.encounters.length}`;
     if (state.phase === "rescue") {
       const check = record.pending(state);
-      return {...view,rescue:true,eyebrow:heading,title:"Spend Focus?",body:[`${check.label}. ${check.shortfall} short. ${state.focus} Focus left.`,check.refill].filter(Boolean).join(" "),
+      return {...view,rescue:true,eyebrow:heading,title:"Spend Focus?",body:[`${check.label}. ${check.shortfall} short. ${state.focus} Focus left.`,check.refill,record.cause(check),!check.endsOnMiss && check.stakes].filter(Boolean).join(" "),
         roll:check, actions:[act("rescue-spend","Spend 1 Focus",`Add a die to this roll. ${check.chance === 1 ? "It passes this check." : check.odds + "."}`),act("rescue-accept","Accept miss",check.acceptDetail)]};
     }
     if (state.phase === "result") {
@@ -630,7 +633,10 @@
     if (vrBusy || vrOpen) return;
     vrBusy = true;
     try {
-      if (!window.isSecureContext || !window.FallowVR || !navigator.xr) { vrError = ""; showDialog("vr"); return; }
+      if (!window.isSecureContext || !window.FallowVR || !navigator.xr) {
+        vrError = window.FallowVR ? "" : "The headset view did not load. Reload the page and try again. The expedition still plays here.";
+        showDialog("vr"); return;
+      }
       vrRoll = null;
       closeDialog();
       await window.FallowVR.enter({view:cockpitView,activate:dispatch,onExit:() => { vrOpen = false; vrRoll = null; closeDialog(); render(); }});
@@ -646,8 +652,10 @@
     state = saves.run;
     if (!state || place === "saves") place = "deck";
     spendFocus = false;
+    const reading = dialog.open || screen.contains(document.activeElement);
     closeDialog(); render();
     screenChanged = performance.now();
+    if (reading) screen.focus({preventScroll:true}); // The control that had focus is gone
     announce(saveMessage() || message);
   }
   // A decision consumes dice only after the save module confirms that the run

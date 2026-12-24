@@ -198,6 +198,17 @@ test("approach cards show only the room left for rewards and split unpaid supply
   assert.equal(missed.supplies, bridge.miss.supplies);
 });
 
+test("a lethal miss says that supplies are gone only when they are", () => {
+  let state = game.create("rigger", 2);
+  for (const [skill, passes] of [["listener", false], ["pilot", false], ["pilot", false], ["rigger", false], ["rigger", true]])
+    state = finishTurn(state, skill, passes);
+  assert.equal(game.encounter(state).id, "front");
+  const warning = supplies => game.preview({ ...state, hull: 1, supplies }, "listener").acceptDetail;
+  assert.equal(warning(0), "Accepting this miss wrecks the skiff. No supplies remain.");
+  assert.equal(warning(1), "Accepting this miss wrecks the skiff. Your supplies cannot cover the cost.");
+  assert.equal(warning(2), "Lose 2 supplies. Keep your Focus.");
+});
+
 test("a pending Pressure Line miss warns of a wreck before and after reload", () => {
   let state = game.create("pilot", 2);
   for (const skill of ["rigger", "pilot", "rigger", "pilot", "pilot"]) {

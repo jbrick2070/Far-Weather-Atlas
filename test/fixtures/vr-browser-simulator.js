@@ -1,5 +1,6 @@
 // Simulated headset poses and input. The game still draws with the browser's WebGL.
 (() => {
+  if (typeof window === "undefined") return; // A bare "node --test" also loads this file.
   const eyeWidth = 900;
   const eyeHeight = 750;
   const controller = { targetRayMode: "tracked-pointer", targetRaySpace: {} };

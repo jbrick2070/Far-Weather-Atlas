@@ -178,6 +178,19 @@ def check_tab_race(browser):
                 for page in (a, b):
                     page.reload()
                     assert page.locator(".result-panel").inner_text() == panels[0]
+    with console(browser) as (_, tab):
+        a = tab()
+        store(a, PENDING)
+        a.reload()
+        b = tab()
+        b.locator("[data-act=rescue-accept]").focus()
+        act(a, "rescue-spend")
+        b.locator("[data-act=advance]").wait_for()
+        assert b.evaluate("document.activeElement.id") == "screen", "Another tab's save dropped keyboard focus"
+        b.locator("#sound-button").focus()
+        act(a, "advance")
+        b.locator("[data-act^=roll]").first.wait_for()
+        assert b.evaluate("document.activeElement.id") == "sound-button", "Focus moved although its control remained"
     print("PASS one committed rescue in 10 two-tab races, spending first and accepting first")
 
 

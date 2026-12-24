@@ -61,6 +61,12 @@ test("the ferry record gives its dice, the Focus decision and what it changed at
   assert.deepEqual(waiting.facts, ["2 short. 83% chance with 1 Focus.",
     "The crossing ahead returns 1 Focus. Spend now and you still start the next sector with 2."]);
 
+  // With one hull left, only a passing Focus roll reaches the crossing.
+  const fragile = { ...missed, hull: 1, supplies: 0 };
+  assert.equal(record.pending(fragile).endsOnMiss, true);
+  assert.equal(record.pending(fragile).refill,
+    "If it passes, the crossing ahead returns 1 Focus and you still start the next sector with 2.");
+
   const saved = newest(game.rescue(missed, true, faces(2)));
   assert.deepEqual([saved.outcome, saved.roll.total, saved.roll.bonus, saved.changes], ["passed", 11, [2], "focus down 1"]);
   assert.deepEqual(saved.facts, ["The roll was 2 short. 1 Focus added 2.",
