@@ -2,7 +2,10 @@
 (() => {
   const eyeWidth = 900;
   const eyeHeight = 750;
-  const controller = { targetRaySpace: {} };
+  const controller = { targetRayMode: "tracked-pointer", targetRaySpace: {} };
+  // Some devices report the head ray as an input source, with or without a button.
+  const gazer = { targetRayMode: "gaze", targetRaySpace: {} };
+  const sources = { controller: [controller], gaze: [], "gaze-source": [gazer], mixed: [gazer, controller] };
   const identity = () => new Float32Array([
     1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
   ]);
@@ -23,7 +26,7 @@
   Object.defineProperty(performance, "now", {value: () => state.time});
   const frame = {
     getViewerPose: () => state.tracked ? { transform: { matrix: head }, views } : null,
-    getPose: () => ({ transform: { matrix: ray } })
+    getPose: space => ({ transform: { matrix: space === gazer.targetRaySpace ? head : ray } })
   };
   const store = "fallow-signal.campaign.v2";
   state.saved = () => JSON.parse(localStorage.getItem(store));
@@ -36,7 +39,12 @@
   state.lean(0);
   state.setMode = mode => {
     state.mode = mode;
-    if (state.session) state.session.inputSources = mode === "gaze" ? [] : [controller];
+    if (state.session) state.session.inputSources = sources[mode];
+  };
+  // visibilityState is "visible", "visible-blurred" under a system menu, or "hidden".
+  state.setVisibility = value => {
+    state.session.visibilityState = value;
+    state.session.dispatchEvent(new Event("visibilitychange"));
   };
 
   // Capture the labels and their actual text bounds from the console texture.
@@ -96,6 +104,7 @@
     const draw = webgl[method];
     webgl[method] = function(...args) {
       state.draws++;
+      if (args[0] === this.LINES) state.lines += args[method === "drawArrays" ? 2 : 1] / 2;
       if (trackedGeometry.size) {
         const buffer = this.getParameter(this.ARRAY_BUFFER_BINDING);
         if (trackedBuffers.has(buffer)) {
@@ -146,6 +155,7 @@
       state.labels = [];
       state.lean(0);
       state.setMode(state.mode);
+      session.visibilityState = "visible";
       session.end = async () => {
         state.ended = true;
         session.dispatchEvent(new Event("end"));
@@ -180,7 +190,7 @@
     state.time += elapsed;
     if (state.ended) return;
     if (!state.callback) throw new Error("WebXR has not requested a frame");
-    state.draws = 0;
+    state.draws = state.lines = 0;
     state.geometryDraws = [];
     state.callback(state.time, frame);
     if (!state.ended) {
@@ -189,7 +199,7 @@
     }
   };
   state.aim = (x, y, mode = state.mode) => {
-    const pose = mode === "gaze" ? head : ray;
+    const pose = mode.startsWith("gaze") ? head : ray;
     const compact = state.panelHeight === 480;
     const w = compact ? 1.8 : 2.1;
     const h = compact ? .5625 : 1.4;
@@ -202,13 +212,16 @@
     pose[9] = -dy / length;
     pose[10] = -dz / length;
   };
-  state.select = () => {
-    const event = new Event("select");
+  const input = (type, name = state.mode === "gaze-source" ? "gaze" : "controller") => {
+    const event = new Event(type);
     Object.defineProperty(event, "timeStamp", {value: state.time});
     event.frame = frame;
-    event.inputSource = controller;
+    event.inputSource = name === "gaze" ? gazer : controller;
     state.session.dispatchEvent(event);
   };
+  state.pressStart = name => input("selectstart", name);
+  state.release = name => input("select", name);
+  state.select = name => { state.pressStart(name); state.release(name); };
   state.capture = (crop = [0, 0, eyeWidth, eyeHeight]) => {
     state.step();
     // A separate copy retains each eye during readback without changing the

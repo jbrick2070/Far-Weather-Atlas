@@ -3,7 +3,7 @@
 import json
 from contextlib import contextmanager
 
-from browser_support import BROWSER_TIMEOUT, CAMPAIGN, GAME, LEGACY, Rig, saved, settle
+from browser_support import BROWSER_TIMEOUT, CAMPAIGN, GAME, LEGACY, saved, settle
 
 
 NOTICE = "document.querySelector('#notice').textContent"
@@ -205,37 +205,6 @@ def check_without_journal(browser):
     print("PASS play without IndexedDB and a recoverable copy after an outside write")
 
 
-def check_headset_save(browser):
-    """The headset can review and resolve the same save conflict."""
-    rig = Rig(browser, reduced_motion="reduce")
-    rig.run("""() => localStorage.setItem('fallow-signal.campaign.v2',
-      JSON.stringify(FallowGame.create('pilot', 2)))""")
-    rig.page.reload(wait_until="load")
-    rig.set_roll(0)
-    rig.enter("gaze", after_reload=True)
-    other = rig.context.new_page()
-    other.goto(GAME, wait_until="load")
-    other.evaluate("localStorage.setItem('fallow-signal.campaign.v2', '{')")
-    rig.page.wait_for_function("vrTest.adapter.view().saveReview")
-    rig.point_away()
-    rig.run("vrTest.step(400); vrTest.step()")
-    rig.check_approaches(expected_height=480)
-    rig.click(rig.label("Unsaved · review"))
-    assert rig.view()["title"] == "Choose which expedition to keep", rig.view()
-    rig.check_panel(expected_height=1024)
-    rig.button("deck")
-    rig.click(rig.roll_key())
-    assert rig.view()["rescue"]
-    assert rig.run("localStorage.getItem('fallow-signal.campaign.v2')") == "{"
-    rig.click(rig.label("Unsaved · review"))
-    rig.button("save-keep")
-    assert rig.view()["rescue"] and not rig.view()["saveNotice"]
-    assert rig.saved()["pending"]["dice"] == [1, 1, 1]
-    rig.exit()
-    rig.close()
-    print("PASS headset save review and recovery with gaze alone")
-
-
 COUNT_DRAWS = """value => { window.draws = 0; Math.random = () => { window.draws++; return value; }; }"""
 CROSSING = """game => {
   let run = game.create('pilot', 2);
@@ -389,5 +358,4 @@ CHECKS = {
     "blocked-storage": check_blocked_storage,
     "tab-race": check_tab_race,
     "without-journal": check_without_journal,
-    "headset-save": check_headset_save,
 }

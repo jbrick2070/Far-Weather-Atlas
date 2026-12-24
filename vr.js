@@ -101,7 +101,9 @@
       }
     }
 
-    function toolbar(view,leave,button,compact) {
+    // Tools have their own key names. The debrief also has a Log key, and moving
+    // from one to the other must restart a dwell.
+    function toolbar(view,activate,leave,button,compact) {
       const tools = view.tools || {};
       const controls = [
         ["guide","Guide",tools.guide],
@@ -113,7 +115,8 @@
       const sizes = compact ? [110,102,134,146,128] : [128,110,153,161,137];
       let x = compact ? 850 : 760;
       controls.forEach(([id,label,icon],i) => {
-        button(id,label,x,compact ? 18 : 25,sizes[i],compact ? 54 : 62,id === "exit" ? leave : null,icon);
+        button("tool:"+id,label,x,compact ? 18 : 25,sizes[i],compact ? 54 : 62,
+          id === "exit" ? leave : () => activate(id),icon);
         x += sizes[i]+8;
       });
     }
@@ -170,7 +173,7 @@
       }
       font(42,"sans-serif",650);
       text(view.title,28,21,ink.text);
-      toolbar(view,leave,key,true);
+      toolbar(view,activate,leave,key,true);
       rect(28,116,1480,2,deckInk.rim);
       font(25,"monospace",600);
       const telemetry = view.stats.join("    ");
@@ -271,7 +274,7 @@
       ctx.restore();
       font(33, "sans-serif", 650);
       text("Far Weather Atlas", 110, 35, ink.text);
-      toolbar(view,leave,button,false);
+      toolbar(view,activate,leave,button,false);
       rect(left, 108, width - left * 2, 2, ink.line);
       font(26, "monospace", 600);
       text(String(view.eyebrow || "Flight deck"), left, 143, ink.amber);
@@ -289,7 +292,7 @@
 
       // Multi-line telemetry and variable-height cards share a stable bottom margin.
       font(27, "monospace", 600);
-      const stats = [...(view.stats || []),view.saveNotice].filter(Boolean).join("    /    ");
+      const stats = [...(view.stats || []),!view.saveReview && view.saveNotice].filter(Boolean).join("    /    ");
       const statLines = stats ? lines(stats, width - 2 * left) : [];
       const footerTop = 942 - statLines.length * 40;
       const navigationTop = atlas ? atlasPlate.y - 65 : footerTop - 73;
@@ -1514,9 +1517,12 @@
       gpu = renderer(gl,surface,reducedMotion);
       let model, modelKey = "", screenKey = "", hoverKey = "", dirty = true, refreshAt = 0;
       let showAtlas = false, atlasUnavailable = false;
-      let kind = "", wasGazeOnly = false, dwellKey = "", dwellStart = 0, lastGazeEnd = null, dwellLock = null;
-      let lastControllerTransition = null, controllerSeen = false, gazeNeedsClear = false;
-      let settling = false;
+      let kind = "", wasGazeOnly = false, wasDwelling = false;
+      let dwellKey = "", dwellStart = 0, lastGazeEnd = null, dwellLock = null;
+      let lastTransition = null, buttonSeen = false, settling = false;
+      let gazeNeedsClear = false;       // Dwell waits until the ray has left every key
+      const nativeGaze = new WeakSet(); // Gaze sources that have used their own select button
+      const presses = new WeakMap();    // The screen on which each source started its press
       const leave = () => { session.end().catch(() => {}); };
       const activate = id => adapter.activate(id);
       function sync() {
@@ -1554,33 +1560,56 @@
         lastGazeEnd = null;
         dirty = true;
       }
+      // The view may return with another key under a resting gaze.
+      function interruptAim() {
+        pauseAim();
+        gazeNeedsClear = true;
+      }
+      // Some devices report the head ray as a source. Any real pointer outranks it.
+      const isGaze = source => source.targetRayMode === "gaze";
+      const pointers = () => [...session.inputSources].filter(source => !isGaze(source));
+      function noteTransition(source,end) {
+        lastTransition = {source,end,time:performance.now()};
+      }
       function inputSuspended() {
         return session.visibilityState === "hidden" || session.visibilityState === "visible-blurred";
       }
       sync();
       tracking.addEventListener("reset",() => {
         space = null;
-        pauseAim();
+        interruptAim();
         dwellLock = null;
-        lastControllerTransition = null;
+        // Old coordinates cannot show that a ray has moved since the last command.
+        if (lastTransition) lastTransition.end = null;
       });
-      session.addEventListener("visibilitychange",pauseAim);
+      session.addEventListener("visibilitychange",interruptAim);
+      session.addEventListener("selectstart",event => {
+        if (isGaze(event.inputSource)) nativeGaze.add(event.inputSource);
+        presses.set(event.inputSource,screenKey);
+      });
       session.addEventListener("select",event => {
-        if (!space || wasGazeOnly || inputSuspended()) return;
-        const pose = event.frame.getPose(event.inputSource.targetRaySpace,space);
+        const source = event.inputSource, gaze = isGaze(source);
+        const pressedOn = presses.get(source) ?? screenKey;
+        presses.delete(source);
+        if (gaze) nativeGaze.add(source);
+        // A pointer must have been drawn before it can choose, and a gaze button
+        // never acts beside a pointer.
+        if (!space || inputSuspended() || (gaze ? pointers().length : wasGazeOnly)) return;
+        if (pressedOn !== screenKey) return;
+        const pose = event.frame.getPose(source.targetRaySpace,space);
         if (!pose) return;
         const ray = aim(pose.transform.matrix,panel);
         // The next screen can put a different command under a stationary ray.
-        if (lastControllerTransition && event.timeStamp-lastControllerTransition.time < 500 &&
-            Math.hypot(...sub(ray.end,lastControllerTransition.end)) < .035) return;
-        execute(ray.button,() => {
-          lastControllerTransition = {source:event.inputSource,time:performance.now(),end:ray.end};
-        });
+        if (lastTransition && event.timeStamp-lastTransition.time < 500 &&
+            (!lastTransition.end || Math.hypot(...sub(ray.end,lastTransition.end)) < .035)) return;
+        execute(ray.button,() => noteTransition(source,ray.end));
       });
       function frame(now,frameState) {
         if (disposed) return;
         session.requestAnimationFrame(frame);
-        if (inputSuspended()) return;
+        if (session.visibilityState === "hidden") return;
+        // A system menu leaves the cockpit visible but takes the input.
+        const suspended = inputSuspended();
         if (!space) {
           const initial = frameState.getViewerPose(tracking);
           if (!initial) return;
@@ -1611,52 +1640,56 @@
           }
         }
         if (atlasReady !== showAtlas) { showAtlas = atlasReady; dirty = true; }
-        const gazeOnly = session.inputSources.length === 0;
-        if (!gazeOnly) {
-          controllerSeen = true;
+        const pointing = pointers();
+        const gazeOnly = pointing.length === 0;
+        const gazer = gazeOnly ? [...session.inputSources].find(isGaze) : null;
+        const dwelling = gazeOnly && !nativeGaze.has(gazer);
+        if (!dwelling) {
+          buttonSeen = true;
           gazeNeedsClear = false;
-        } else if (controllerSeen && !wasGazeOnly) {
+        } else if (buttonSeen && !wasDwelling) {
           gazeNeedsClear = true;
         }
-        const reflow = dirty || gazeOnly !== wasGazeOnly;
+        const reflow = dirty || gazeOnly !== wasGazeOnly || dwelling !== wasDwelling;
         if (reflow) {
           // Rebuild hit regions before reading rays against the new controls.
           kind = panel.layout(displayed,showAtlas);
-          panel.draw(displayed,new Set(),gazeOnly,activate,leave,showAtlas,kind,gazeNeedsClear);
+          panel.draw(displayed,new Set(),dwelling,activate,leave,showAtlas,kind,dwelling && gazeNeedsClear);
           if (dwellLock) dwellLock.key = panel.hit(...deskPixel(panel.desk,dwellLock.end))?.key || "";
         }
         const rays = [];
-        for (const source of session.inputSources) {
+        for (const source of suspended ? [] : gazer ? [gazer] : pointing) {
           const sourcePose = frameState.getPose(source.targetRaySpace,space);
           if (!sourcePose) continue;
           const ray = aim(sourcePose.transform.matrix,panel);
-          if (lastControllerTransition?.source === source &&
-              Math.hypot(...sub(ray.end,lastControllerTransition.end)) >= .035) lastControllerTransition = null;
+          if (lastTransition?.source === source && lastTransition.end &&
+              Math.hypot(...sub(ray.end,lastTransition.end)) >= .035) lastTransition = null;
           rays.push(ray);
         }
-        if (gazeOnly) rays.push(aim(pose.transform.matrix,panel));
-        const gazeCleared = gazeNeedsClear && !rays[0].button;
+        if (gazeOnly && !suspended && !rays.length) rays.push(aim(pose.transform.matrix,panel));
+        const gaze = gazeOnly && rays[0];
+        const gazeCleared = gazeNeedsClear && gaze && !gaze.button;
         if (gazeCleared) gazeNeedsClear = false;
         const hovered = new Set(rays.flatMap(r => r.button ? [r.button.key] : []));
         const keys = [...hovered].sort().join(",");
         if (reflow || keys !== hoverKey || gazeCleared) {
-          hoverKey = keys; wasGazeOnly = gazeOnly; dirty = false;
+          hoverKey = keys; wasGazeOnly = gazeOnly; wasDwelling = dwelling; dirty = false;
           if (!reflow || hovered.size || gazeCleared)
-            panel.draw(displayed,hovered,gazeOnly,activate,leave,showAtlas,kind,gazeNeedsClear);
+            panel.draw(displayed,hovered,dwelling,activate,leave,showAtlas,kind,dwelling && gazeNeedsClear);
           gpu.upload();
         }
         let dwell = 0;
-        lastGazeEnd = gazeOnly ? rays[0].end : null;
-        if (dwellLock && (!gazeOnly || (keys !== dwellLock.key && Math.hypot(...sub(lastGazeEnd,dwellLock.end)) > .025))) {
+        lastGazeEnd = dwelling && gaze ? gaze.end : null;
+        if (dwellLock && !suspended && (!lastGazeEnd || (keys !== dwellLock.key && Math.hypot(...sub(lastGazeEnd,dwellLock.end)) > .025))) {
           dwellLock = null;
         }
-        if (!gazeOnly || gazeNeedsClear || dwellLock || reflow || keys !== dwellKey) {
-          dwellKey = gazeOnly && !gazeNeedsClear && !dwellLock ? keys : ""; dwellStart = now;
+        if (!lastGazeEnd || gazeNeedsClear || dwellLock || reflow || keys !== dwellKey) {
+          dwellKey = lastGazeEnd && !gazeNeedsClear && !dwellLock ? keys : ""; dwellStart = now;
         } else if (keys) {
           dwell = Math.min(1,(now-dwellStart)/1600);
           if (dwell === 1) {
             dwellLock = { end:lastGazeEnd, key:keys };
-            execute(rays[0].button);
+            execute(gaze.button,() => noteTransition(gazer,gaze.end));
           }
         }
         if (disposed) return;

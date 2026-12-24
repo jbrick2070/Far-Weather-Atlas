@@ -1,0 +1,245 @@
+"""Gaze, controller and session checks against the simulated headset."""
+
+from browser_support import GAME, Rig
+
+
+RESET = "vrTest.space.dispatchEvent(new Event('reset')); vrTest.step()"
+CREW = {"x": 768, "y": 414}  # A Choose key that sits over a Roll key on the next screen
+
+
+def headset(browser, mode, start=None, roll=0):
+    """Enter VR with an optional saved run built by a script that receives the engine."""
+    rig = Rig(browser, reduced_motion="reduce")
+    if start:
+        rig.run("""source => localStorage.setItem('fallow-signal.campaign.v2',
+          JSON.stringify(eval(source)(FallowGame)))""", start)
+        rig.page.reload(wait_until="load")
+    rig.set_roll(roll)
+    rig.enter(mode, after_reload=bool(start))
+    return rig
+
+
+def finish(rig):
+    assert not rig.run("vrTest.errors"), "WebGL errors"
+    rig.close()
+
+
+START = "game => game.create('pilot', 2)"
+PENDING = "game => game.roll(game.create('pilot', 2), 'pilot', () => 0)"
+
+
+def step(rig, *times):
+    for elapsed in times:
+        rig.run("async ms => { vrTest.step(ms); await vrTest.idle(); vrTest.step(); }", elapsed)
+
+
+def shows(rig, label):
+    return any(item["label"].startswith(label) for item in rig.run("vrTest.labels"))
+
+
+def check_gaze_reset(browser):
+    """R2. A recenter cannot turn a resting gaze into a new command."""
+    for interrupted in (False, True):
+        rig = headset(browser, "gaze")
+        rig.button("launch")
+        rig.point_away()
+        rig.aim(CREW)
+        step(rig, 1700)
+        assert rig.saved()["specialty"] == "rigger" and rig.saved()["phase"] == "encounter"
+        if interrupted:
+            rig.run(RESET)
+            assert shows(rig, "Look away to enable gaze")
+        for elapsed in (3000, 3000):
+            step(rig, elapsed)
+            assert rig.saved()["phase"] == "encounter", f"A resting gaze rolled after {'a reset' if interrupted else 'launch'}"
+        rig.point_away()
+        rig.aim(CREW)
+        assert not shows(rig, "Look away to enable gaze")
+        step(rig, 1700)
+        pending = rig.saved()
+        assert pending["phase"] == "rescue" and pending["pending"]["choiceId"] == "rigger", pending
+        assert pending["pending"]["dice"] == [1, 1, 1]
+        finish(rig)
+
+    # The same rule holds over a rescue, and for every other way of losing the ray.
+    interruptions = {
+        "reset": RESET,
+        "controller loss": "vrTest.setMode('controller'); vrTest.step(); vrTest.setMode('gaze'); vrTest.step()",
+        "hidden session": "vrTest.setVisibility('hidden'); vrTest.step(5000); vrTest.setVisibility('visible'); vrTest.step()",
+        "system menu": "vrTest.setVisibility('visible-blurred'); vrTest.step(5000); vrTest.setVisibility('visible'); vrTest.step()",
+    }
+    rig = headset(browser, "gaze", PENDING)
+    for name, script in interruptions.items():
+        rig.point_away()
+        rig.aim(rig.label("Spend 1 Focus"))
+        step(rig, 1500)
+        rig.run(script)
+        assert shows(rig, "Look away to enable gaze"), name
+        step(rig, 3000, 3000)
+        assert rig.saved()["phase"] == "rescue", f"A {name} spent Focus"
+    # A tracking gap restarts the dwell but keeps the ray's meaning.
+    rig.point_away()
+    rig.aim(rig.label("Spend 1 Focus"))
+    step(rig, 1500)
+    rig.run("vrTest.tracked = false; vrTest.step(5000); vrTest.tracked = true; vrTest.step()")
+    step(rig, 1500)
+    assert rig.saved()["phase"] == "rescue", "A tracking gap counted toward the dwell"
+    step(rig, 200)
+    assert rig.saved()["last"]["decision"] == "spend"
+    finish(rig)
+
+    # A save warning shares the row with the instruction instead of replacing it.
+    rig = headset(browser, "gaze", START)
+    rig.run("""() => { Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }; }""")
+    rig.click(rig.roll_key())
+    rig.aim(rig.label("Spend 1 Focus"))
+    rig.run(RESET)
+    assert shows(rig, "Saving unavailable") and shows(rig, "Look away to enable gaze")
+    rig.check_panel(expected_height=480)
+    finish(rig)
+
+    # A reset makes old controller coordinates useless, so the double-press window covers every key.
+    rig = headset(browser, "controller", START)
+    rig.aim(rig.roll_key())
+    rig.run("async () => { vrTest.select(); await vrTest.idle(); vrTest.step(); }")
+    assert rig.saved()["phase"] == "rescue"
+    rig.run(RESET)
+    rig.aim(rig.label("Accept miss"))
+    rig.press()
+    assert rig.saved()["phase"] == "rescue", "A press inside the double-press window survived a reset"
+    rig.run("vrTest.step(600)")
+    rig.press()
+    assert rig.saved()["last"]["decision"] == "accept"
+    finish(rig)
+    print("PASS resets, controller loss and hidden sessions require a fresh deliberate gaze")
+
+
+def check_gaze_sources(browser):
+    """R2b. One activation path at a time for devices that report gaze as an input source."""
+    rig = headset(browser, "gaze-source")
+    rig.run("vrTest.adapter.activate('launch'); vrTest.step(400); vrTest.step()")
+    rig.aim(CREW)
+    step(rig, 1700)
+    chosen = rig.saved()
+    assert chosen["specialty"] == "rigger", "A gaze source without a button cannot select"
+    # The button release that follows a completed dwell belongs to the same command.
+    rig.run("async () => { vrTest.release(); await vrTest.idle(); vrTest.step(); }")
+    assert rig.saved() == chosen, "A select right after a dwell chose the next screen's command"
+    # From here the player has shown a working button, so dwell stays off.
+    rig.point_away()
+    rig.aim(rig.roll_key())
+    step(rig, 3000, 3000)
+    assert rig.saved() == chosen, "Dwell stayed armed beside native select"
+    assert shows(rig, "Aim and select")
+    rig.press()
+    assert rig.saved()["phase"] == "rescue" and rig.saved()["pending"]["choiceId"] == "pilot"
+    finish(rig)
+
+    # A press that starts during a dwell takes over from it.
+    rig = headset(browser, "gaze-source", START)
+    rig.aim(rig.roll_key())
+    step(rig, 1500)
+    rig.run("vrTest.pressStart()")
+    step(rig, 500)
+    assert rig.saved()["phase"] == "encounter", "Dwell fired while the button was down"
+    rig.run("async () => { vrTest.release(); await vrTest.idle(); vrTest.step(); }")
+    assert rig.saved()["phase"] == "rescue"
+    # Losing the source brings dwell back, after a neutral ray.
+    rig.run("vrTest.setMode('gaze'); vrTest.step(600)")
+    rig.point_away()
+    rig.aim(rig.label("Accept miss"))
+    step(rig, 1700)
+    assert rig.saved()["last"]["decision"] == "accept", "Losing the button left no way to select"
+    finish(rig)
+
+    # With a controller present, the head ray neither dwells nor selects.
+    rig = headset(browser, "mixed", START)
+    rig.run("({x,y}) => { vrTest.aim(x,y,'gaze'); vrTest.aim(768,20,'mixed'); vrTest.step(); }", rig.roll_key())
+    step(rig, 3000, 3000)
+    rig.run("vrTest.select('gaze')")
+    step(rig, 0)
+    assert rig.saved()["phase"] == "encounter", "The head ray acted beside a controller"
+    rig.aim(rig.roll_key())
+    rig.press()
+    assert rig.saved()["phase"] == "rescue"
+    finish(rig)
+    print("PASS gaze sources with and without native select, and beside a controller")
+
+
+def check_gaze_targets(browser):
+    """R2c. Two keys with one command keep separate dwells, and an overlay suspends input only."""
+    rig = headset(browser, "gaze", """game => {
+      let run = game.create('pilot', 2);
+      while (run.phase !== 'lost') {
+        if (run.phase === 'upgrade') run = game.upgrade(run, 'pilot');
+        else run = game.advance(game.rescue(game.roll(run, 'rigger', () => 0), false));
+      }
+      return run;
+    }""")
+    rig.point_away()
+    rig.aim(rig.label("Log"))
+    step(rig, 950)
+    rig.aim(rig.label("Read flight log"))
+    step(rig, 750)
+    assert rig.view()["title"] == "Mission lost", "Two short looks added up to one selection"
+    step(rig, 900)
+    assert rig.view()["title"] == "Flight log"
+    finish(rig)
+
+    rig = headset(browser, "controller", START)
+    rig.aim(rig.roll_key())
+    beam = rig.run("vrTest.step(); vrTest.lines")
+    assert beam > 0
+    rig.run("vrTest.setVisibility('visible-blurred'); vrTest.step(); vrTest.step()")
+    assert rig.run("vrTest.draws") > 0, "The cockpit went blank under a system menu"
+    assert rig.run("vrTest.lines") == 0, "A pointer was drawn while the system menu had the input"
+    rig.press()
+    rig.run("vrTest.setVisibility('hidden'); vrTest.step()")
+    assert rig.run("vrTest.draws") == 0
+    rig.press()
+    rig.run("vrTest.setVisibility('visible'); vrTest.step()")
+    assert rig.run("vrTest.draws") > 0 and rig.run("vrTest.lines") > 0
+    assert rig.saved()["phase"] == "encounter", "A suspended session accepted a command"
+    rig.press()
+    assert rig.saved()["phase"] == "rescue"
+    finish(rig)
+    print("PASS separate dwell targets and a drawn, inactive cockpit under a system menu")
+
+
+def check_headset_save(browser):
+    """The headset can review and resolve the same save conflict."""
+    rig = Rig(browser, reduced_motion="reduce")
+    rig.run("""() => localStorage.setItem('fallow-signal.campaign.v2',
+      JSON.stringify(FallowGame.create('pilot', 2)))""")
+    rig.page.reload(wait_until="load")
+    rig.set_roll(0)
+    rig.enter("gaze", after_reload=True)
+    other = rig.context.new_page()
+    other.goto(GAME, wait_until="load")
+    other.evaluate("localStorage.setItem('fallow-signal.campaign.v2', '{')")
+    rig.page.wait_for_function("vrTest.adapter.view().saveReview")
+    rig.point_away()
+    rig.run("vrTest.step(400); vrTest.step()")
+    rig.check_approaches(expected_height=480)
+    rig.click(rig.label("Unsaved · review"))
+    assert rig.view()["title"] == "Choose which expedition to keep", rig.view()
+    rig.check_panel(expected_height=1024)
+    rig.button("deck")
+    rig.click(rig.roll_key())
+    assert rig.view()["rescue"]
+    assert rig.run("localStorage.getItem('fallow-signal.campaign.v2')") == "{"
+    rig.click(rig.label("Unsaved · review"))
+    rig.button("save-keep")
+    assert rig.view()["rescue"] and not rig.view()["saveNotice"]
+    assert rig.saved()["pending"]["dice"] == [1, 1, 1]
+    rig.exit()
+    rig.close()
+    print("PASS headset save review and recovery with gaze alone")
+
+
+CHECKS = {
+    "gaze-reset": check_gaze_reset,
+    "gaze-sources": check_gaze_sources,
+    "gaze-targets": check_gaze_targets,
+    "headset-save": check_headset_save,
+}
