@@ -101,6 +101,8 @@ h1,h2,h3,p { margin: 0; }
 .metric-num { color: #cfd5ce; font-size: 11px; letter-spacing: .01em; min-width: 32px; text-align: right; }
 .telemetry-note { color: var(--dim); font-size: 11px; border-top: 1px solid var(--line); padding-top: 10px; display: flex; align-items: center; gap: 7px; }
 .telemetry-note svg { width: 13px; height: 13px; }
+.music-status { max-width: 1590px; margin: 0 auto; padding-inline: clamp(20px, 4.65vw, 76px); color: var(--muted); font-size: 13px; }
+.music-status:not(:empty) { padding-bottom: 24px; }
 .console-footer { margin-top: 26px; padding-top: 14px; border-top: 1px solid #2b302e; display: flex; justify-content: space-between; align-items: center; gap: 15px; color: var(--dim); font: 10px var(--mono); letter-spacing: .04em; }
 .console-footer span { display: inline-flex; gap: 7px; align-items: center; }
 .console-footer svg { width: 13px; height: 13px; }

@@ -57,7 +57,7 @@
         <button type="button" data-act="deck">Command deck</button>
         <button type="button" data-act="log">Flight log</button>
         <button type="button" data-act="guide">Field guide</button>
-        <button type="button" id="music-button" data-act="music" aria-pressed="false"><span aria-hidden="true">♪</span> Music</button>
+        <button type="button" id="music-button" data-act="music" aria-pressed="false"><span aria-hidden="true">♪</span> <span>Music</span></button>
       </nav>
       <div class="mast-actions">
         <button type="button" class="sound-button" id="sound-button" data-act="sound"></button>
@@ -66,6 +66,7 @@
     </div>
   </header>
   <main id="screen" class="shell" tabindex="-1"><p>Loading the flight console. If it stays here, reload the game or extract the complete download and open index.html again.</p></main>
+  <p id="music-status" class="music-status" role="status"></p>
   <dialog id="panel" aria-labelledby="panel-title"><div id="panel-content"></div></dialog>
   <div id="notice" role="status" class="sr-only"></div>
   <noscript>Enable JavaScript to play Far Weather Atlas.</noscript>

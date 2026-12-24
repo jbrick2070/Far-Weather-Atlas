@@ -239,7 +239,7 @@ function openConsole(first) {
   const screen = { querySelector() { return null; }, focus() {}, addEventListener() {},
     setAttribute() {}, removeAttribute() {} };
   const document = {
-    querySelector(id) { return id === "#screen" ? screen : { setAttribute() {}, addEventListener() {} }; },
+    querySelector(id) { return id === "#screen" ? screen : { lastElementChild: {}, setAttribute() {}, addEventListener() {} }; },
     querySelectorAll() { return []; },
     addEventListener(type, listener) { if (type === "click") onClick.push(listener); }
   };

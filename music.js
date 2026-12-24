@@ -9,9 +9,10 @@
   const players = new Map();
   let current = null, enabled = false, interacted = false;
   let victoryResult = null;
+  let problem = false, notify = null;
 
   function update(player) {
-    if (!player || !player.media.src || player.attempt || player.failed || player.finished ||
+    if (!player || !player.media.src || player.loading || player.attempt || player.failed || player.finished ||
         player !== current || !enabled || !interacted || document.hidden || !player.media.paused) return;
     const attempt = player.media.play();
     player.attempt = attempt;
@@ -20,26 +21,44 @@
     }).finally(() => { if (player.attempt === attempt) player.attempt = null; });
   }
 
+  // The current track cannot play. The game stays silent and says so.
+  function report() {
+    const failed = enabled && Boolean(current?.failed);
+    if (failed === problem) return;
+    problem = failed;
+    notify?.(problem);
+  }
+
+  function load(player) {
+    function setSource(url) {
+      player.loading = false;
+      player.media.src = url;
+      update(player);
+    }
+    player.failed = false;
+    if (player.copy) URL.revokeObjectURL(player.copy);
+    player.copy = null;
+    if (location.protocol === "file:") { setSource(player.path); return; }
+    // Keep the compressed recording available after disconnection.
+    // The media element decodes it incrementally during playback.
+    player.loading = true;
+    fetch(player.path).then(response => {
+      if (!response.ok) throw Error("Score download failed.");
+      return response.blob();
+    }).then(blob => {
+      player.copy = URL.createObjectURL(blob);
+      setSource(player.copy);
+    }).catch(() => setSource(player.path));
+  }
+
   for (const [cue, path] of tracks) {
     const media = new Audio();
-    const player = { media, finished:false, attempt:null, failed:false, fade:0 };
+    const player = { path, media, copy:null, loading:false, finished:false, attempt:null, failed:false, fade:0 };
     players.set(cue,player);
     media.preload = "auto";
     media.addEventListener("ended",() => { player.finished = true; });
-    media.addEventListener("error",() => { player.failed = true; });
-    function setSource(url) {
-      media.src = url;
-      update(player);
-    }
-    if (location.protocol === "file:") setSource(path);
-    else {
-      // Keep the compressed recording available after disconnection.
-      // The media element decodes it incrementally during playback.
-      fetch(path).then(response => {
-        if (!response.ok) throw Error("Score download failed.");
-        return response.blob();
-      }).then(blob => setSource(URL.createObjectURL(blob))).catch(() => setSource(path));
-    }
+    media.addEventListener("error",() => { player.failed = true; report(); });
+    load(player);
   }
 
   function pause(player) {
@@ -88,12 +107,18 @@
         if (current) stop(current,false);
       }
       update(current);
+      report();
     },
     enable(value) {
+      // Turning music on is the player's request to try a failed track again.
+      if (value && !enabled) for (const player of players.values()) if (player.failed) load(player);
       enabled = value;
       if (!enabled) pauseAll();
       update(current);
+      report();
     },
+    // Calls listener(true) when the current track fails and listener(false) when that ends.
+    watch(listener) { notify = listener; },
     gesture() { interacted = true; update(current); }
   };
   document.addEventListener("visibilitychange",() => {

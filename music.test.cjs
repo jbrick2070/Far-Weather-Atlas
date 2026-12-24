@@ -6,24 +6,44 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
-test("a local victory plays once across the result and debrief while restored wins stay quiet", async () => {
-  const played = [];
+const song = "assets/a-familiar-voice.mp3";
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+// The player with a scripted media element and network.
+function player({ protocol = "file:", fetch, broken = () => false } = {}) {
+  const world = { played: [], media: [], requests: [], revoked: [], problems: [] };
   class Audio extends EventTarget {
     paused = true;
     readyState = 4;
+    #src = "";
+    constructor() { super(); world.media.push(this); }
+    get src() { return this.#src; }
+    set src(url) {
+      this.#src = url;
+      if (broken(url)) queueMicrotask(() => this.dispatchEvent(new Event("error")));
+    }
     play() {
-      played.push(this);
+      if (broken(this.src)) return Promise.reject(new DOMException("No source", "NotSupportedError"));
+      world.played.push(this);
       this.paused = false;
       return Promise.resolve();
     }
     pause() { this.paused = true; }
   }
+  let blobs = 0;
   const window = {};
   runInNewContext(readFileSync(join(__dirname, "music.js"), "utf8"), {
-    window, Audio, document: new EventTarget(), location: {protocol: "file:"},
-    performance, setInterval, clearInterval
+    window, Audio, document: new EventTarget(), location: { protocol }, performance, setInterval, clearInterval,
+    fetch(path) { world.requests.push(path); return fetch(path); },
+    URL: { createObjectURL: () => "blob:" + ++blobs, revokeObjectURL: url => world.revoked.push(url) }
   });
-  const score = window.ExpeditionMusic;
+  world.score = window.ExpeditionMusic;
+  world.score.watch(failed => world.problems.push(failed));
+  return world;
+}
+
+test("a local victory plays once across the result and debrief while restored wins stay quiet", async () => {
+  const { score, played } = player();
   const result = {sector: 2, phase: "result", last: {success: true}};
   const debrief = {...result, phase: "won"};
   score.enable(true);
@@ -34,18 +54,86 @@ test("a local victory plays once across the result and debrief while restored wi
 
   score.markVictory(result.last);
   score.select(result);
-  await new Promise(resolve => setImmediate(resolve));
+  await settle();
   assert.equal(played.length, 1);
-  const song = played[0];
-  assert.equal(song.src, "assets/a-familiar-voice.mp3");
-  song.currentTime = 10;
+  assert.equal(played[0].src, song);
+  played[0].currentTime = 10;
   score.select(debrief);
-  assert.equal(song.currentTime, 10);
-  song.pause();
-  song.dispatchEvent(new Event("ended"));
+  assert.equal(played[0].currentTime, 10);
+  played[0].pause();
+  played[0].dispatchEvent(new Event("ended"));
   score.select(debrief);
   score.gesture();
   score.select(structuredClone(result));
   score.select(structuredClone(debrief));
   assert.equal(played.length, 1);
+});
+
+test("a failed track retries once for each time music is turned back on", async () => {
+  for (const protocol of ["file:", "http:"]) {
+    let online = false;
+    const world = player({
+      protocol, broken: url => !online && !url.startsWith("blob:"),
+      fetch: async () => { if (!online) throw new TypeError("Offline"); return { ok: true, blob: async () => ({}) }; }
+    });
+    const { score, played, requests, problems } = world;
+    const attempts = () => protocol === "file:" ? null : requests.length;
+    const run = { sector: 0, phase: "encounter" };
+    await settle();
+    score.gesture();
+    score.select(run);
+    assert.deepEqual(problems, [], "Silence is no problem while music is off");
+    const loaded = attempts();
+    score.enable(true);
+    await settle();
+    assert.deepEqual(problems, [true], protocol);
+    if (loaded !== null) assert.equal(attempts(), loaded + 3, "Turning music on retries what failed");
+    const retried = attempts();
+    // Play goes on without another request.
+    for (let i = 0; i < 5; i++) { score.gesture(); score.select(run); }
+    score.enable(true);
+    await settle();
+    assert.equal(attempts(), retried);
+    assert.deepEqual(problems, [true]);
+
+    online = true;
+    score.enable(false);
+    assert.deepEqual(problems, [true, false]);
+    score.enable(true);
+    await settle();
+    assert.deepEqual(problems, [true, false]);
+    assert.equal(played.length, 1, protocol);
+    assert.equal(played[0].src, protocol === "file:" ? "assets/three-note-phrase.mp3" : played[0].src);
+    if (protocol === "http:") assert.match(played[0].src, /^blob:/);
+    assert.equal(played[0].paused, false);
+  }
+});
+
+test("a retry replaces a broken download and keeps restored wins and finished tracks silent", async () => {
+  let corrupt = true;
+  const world = player({ protocol: "http:", broken: url => corrupt && url.startsWith("blob:"),
+    fetch: async () => ({ ok: true, blob: async () => ({}) }) });
+  const { score, played, revoked } = world;
+  await settle();
+  await settle();
+  corrupt = false;
+  const won = { sector: 2, phase: "won", last: { success: true } };
+  score.gesture();
+  score.select(won);
+  score.enable(true);
+  await settle();
+  assert.deepEqual(revoked.sort(), ["blob:1", "blob:2", "blob:3"], "A broken copy must not stay in memory");
+  assert.equal(played.length, 0, "A restored win stays quiet after a retry");
+
+  score.markVictory(won.last);
+  score.select(won);
+  await settle();
+  assert.equal(played.length, 1);
+  played[0].pause();
+  played[0].dispatchEvent(new Event("ended"));
+  score.enable(false);
+  score.enable(true);
+  await settle();
+  assert.equal(played.length, 1, "Turning music back on cannot replay a finished track");
+  assert.equal(revoked.length, 3, "A healthy copy stays available offline");
 });

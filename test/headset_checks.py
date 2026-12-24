@@ -1,6 +1,6 @@
 """Gaze, controller and session checks against the simulated headset."""
 
-from browser_support import GAME, Rig
+from browser_support import GAME, MISSING_MUSIC, Rig
 
 
 RESET = "vrTest.space.dispatchEvent(new Event('reset')); vrTest.step()"
@@ -203,7 +203,19 @@ def check_gaze_targets(browser):
     rig.press()
     assert rig.saved()["phase"] == "rescue"
     finish(rig)
-    print("PASS separate dwell targets and a drawn, inactive cockpit under a system menu")
+
+    rig = Rig(browser, reduced_motion="reduce")
+    rig.context.add_init_script(MISSING_MUSIC)
+    rig.run("localStorage.setItem('fallow-signal.campaign.v2', JSON.stringify(FallowGame.create('pilot', 2)))")
+    rig.page.reload(wait_until="load")
+    rig.enter("controller", after_reload=True)
+    rig.click(rig.label("Music off"))
+    rig.page.wait_for_function("vrTest.adapter.view().musicFailed")
+    rig.run("vrTest.step(400); vrTest.step()")
+    rig.label("No music")
+    rig.check_approaches(expected_height=480)
+    finish(rig)
+    print("PASS separate dwell targets, an inactive cockpit under a system menu, and a missing-music label")
 
 
 def check_headset_save(browser):

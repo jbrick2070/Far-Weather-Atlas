@@ -3,7 +3,7 @@
 import json
 from contextlib import contextmanager
 
-from browser_support import BROWSER_TIMEOUT, CAMPAIGN, GAME, LEGACY, saved, settle
+from browser_support import BROWSER_TIMEOUT, CAMPAIGN, GAME, LEGACY, MISSING_MUSIC, saved, settle
 
 
 NOTICE = "document.querySelector('#notice').textContent"
@@ -351,7 +351,46 @@ def check_held_key(browser):
     print("PASS held Enter and Space activate one command per press")
 
 
+def check_audio(browser):
+    """R6. Preferences follow the player across tabs, and missing music says so."""
+    pressed = "() => ['music', 'sound'].map(id => document.querySelector(`#${id}-button`).getAttribute('aria-pressed')).join()"
+    with console(browser) as (_, tab):
+        a, b = tab(), tab()
+        for action, expected in (("music", "true,false"), ("sound", "true,true"), ("music", "false,true"), ("music", "true,true")):
+            act(a, action)
+            for page in (a, b):
+                page.wait_for_function(f"expected => ({pressed})() === expected", arg=expected)
+        store(a, "game => game.create('pilot', 2)")
+        b.locator("main h1", has_text="The Silent Buoy").wait_for()
+        a.evaluate("localStorage.clear()")
+        b.wait_for_function(f"({pressed})() === 'false,false'")
+        b.locator(".hero").wait_for()
+
+    for width in (1366, 360):
+        with console(browser, MISSING_MUSIC, viewport={"width": width, "height": 700}) as (_, tab):
+            page = tab()
+            store(page, "game => game.create('pilot', 2)")
+            page.reload()
+            message, button = page.locator("#music-status"), page.locator("#music-button")
+            page.wait_for_timeout(50)
+            assert message.inner_text() == "" and message.bounding_box()["height"] == 0
+            act(page, "music")
+            message.get_by_text("could not load").wait_for()
+            assert "No music" in button.inner_text() and button.get_attribute("aria-pressed") == "true"
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            act(page, "roll-pilot")
+            assert page.locator(".result-panel").is_visible(), "Missing music blocked play"
+            page.evaluate("localStorage.setItem('test.music', 'restored')")
+            act(page, "music")
+            assert message.inner_text() == "" and "No music" not in button.inner_text()
+            act(page, "music")
+            page.wait_for_function("window.playing === 'assets/three-note-phrase.mp3'")
+            assert message.inner_text() == "", "A working retry still reported a failure"
+    print("PASS shared sound preferences, and a visible retry for missing music")
+
+
 CHECKS = {
+    "audio": check_audio,
     "double-click": check_double_click,
     "held-key": check_held_key,
     "damaged-slots": check_damaged_slots,

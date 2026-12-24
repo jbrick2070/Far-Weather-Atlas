@@ -108,7 +108,7 @@
       const controls = [
         ["guide","Guide",tools.guide],
         ["log","Log",tools.log],
-        ["music",view.music ? "Music on" : "Music off",tools.music],
+        ["music",view.musicFailed ? "No music" : view.music ? "Music on" : "Music off",tools.music],
         ["sound",view.sound ? "Sound on" : "Sound off",view.sound ? tools.sound : tools.mute],
         ["exit","Exit VR",tools.exit]
       ];

@@ -84,7 +84,9 @@
   let screenChanged = 0; // When the commands under the pointer were last replaced
   let sound = false;
   let music = false;
+  let musicFailed = false;
   readPreferences();
+  score?.watch(failed => { musicFailed = failed; soundControl(); });
   score?.enable(music);
   let place = "deck";
   let panel = null;
@@ -398,7 +400,10 @@
     control.title = "Sound effects " + (sound ? "on" : "off");
     const musicButton = document.querySelector("#music-button");
     musicButton.setAttribute("aria-pressed",String(music));
-    musicButton.title = "Expedition music " + (music ? "on" : "off");
+    musicButton.lastElementChild.textContent = musicFailed ? "No music" : "Music";
+    musicButton.title = musicFailed ? "Expedition music could not load" : "Expedition music " + (music ? "on" : "off");
+    document.querySelector("#music-status").textContent = musicFailed
+      ? "Expedition music could not load. The flight goes on without it. Turn music off and on to try again." : "";
   }
   function mountAtlasCanvas() {
     releaseAtlasCanvas?.();
@@ -511,7 +516,7 @@
     const view = {
       eyebrow: "Expedition brief", title: "The Cinder Reach",
       body: "Find the source of the weather buoy’s signal and carry the storm warning to the shelters.",
-      stats, saveNotice, saveReview: Boolean(held), actions: [], music, sound,
+      stats, saveNotice, saveReview: Boolean(held), actions: [], music, musicFailed, sound,
       tools: {guide:glyphs.book,log:glyphs.route,music:glyphs.music,sound:glyphs.audio,mute:glyphs.mute,exit:glyphs.close,roll:glyphs.dice},
       scene: state ? state.sector : 0
     };

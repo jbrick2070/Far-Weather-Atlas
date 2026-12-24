@@ -18,6 +18,22 @@ CAMPAIGN = "fallow-signal.campaign.v2"
 LEGACY = "fallow-signal.campaign.v1"
 
 
+# An Audio element whose files are missing until the test restores them.
+MISSING_MUSIC = """
+  localStorage.setItem('test.music', localStorage.getItem('test.music') || 'missing');
+  window.Audio = class extends EventTarget {
+    paused = true; readyState = 0; #src = '';
+    get src() { return this.#src; }
+    set src(url) {
+      this.#src = url;
+      if (localStorage.getItem('test.music') === 'missing') setTimeout(() => this.dispatchEvent(new Event('error')));
+    }
+    async play() { this.paused = false; window.playing = this.#src; }
+    pause() { this.paused = true; }
+  };
+"""
+
+
 def settle(page):
     """Wait for a campaign decision to pass the save check and render."""
     page.wait_for_function("!document.querySelector('#screen').hasAttribute('aria-busy')")
