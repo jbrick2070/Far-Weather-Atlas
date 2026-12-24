@@ -198,13 +198,14 @@ function openConsole(first) {
     setItem(key, bytes) { assert.equal(key, slot); writes.push(bytes); }
   };
   // Drive the real delegated click listener and inspect the same adapter the headset receives.
-  let onClick, cockpitView;
+  const onClick = [];
+  let cockpitView;
   const screen = { querySelector() { return null; }, focus() {}, addEventListener() {},
     setAttribute() {}, removeAttribute() {} };
   const document = {
     querySelector(id) { return id === "#screen" ? screen : { setAttribute() {}, addEventListener() {} }; },
     querySelectorAll() { return []; },
-    addEventListener(type, listener) { if (type === "click") onClick = listener; }
+    addEventListener(type, listener) { if (type === "click") onClick.push(listener); }
   };
   const window = {
     FallowGame: game, SaveSlots: saveSlots, localStorage,
@@ -212,11 +213,12 @@ function openConsole(first) {
     FallowVR: { supported: () => true, enter(adapter) { cockpitView = adapter.view; } }
   };
   runInNewContext(readFileSync(join(__dirname, "app.js"), "utf8"), {
-    window, document, localStorage, navigator: { xr: {} }, setTimeout(fn) { fn(); }, clearTimeout() {}
+    window, document, localStorage, performance, navigator: { xr: {} }, setTimeout(fn) { fn(); }, clearTimeout() {}
   });
-  // A decision settles after the save check. Without Web Locks that is a microtask.
+  // A decision settles after the save check. Without IndexedDB that is a microtask.
   const click = act => {
-    onClick({ preventDefault() {}, target: { closest: () => ({ dataset: { act } }) } });
+    const event = { detail: 0, preventDefault() {}, target: { closest: () => ({ dataset: { act } }) } };
+    for (const listener of onClick) listener(event);
     return new Promise(resolve => setImmediate(resolve));
   };
   return { screen, writes, click, cockpit() { click("vr"); return cockpitView(); } };

@@ -81,6 +81,7 @@
   });
   let state = saves.run;
   let deciding = false;
+  let screenChanged = 0; // When the commands under the pointer were last replaced
   let sound = false;
   let music = false;
   readPreferences();
@@ -471,9 +472,13 @@
     }
     dialogContent.innerHTML = `<div class="dialog-body"><div class="dialog-top"><p class="eyebrow">${tag}</p><button class="icon-btn" data-act="close" aria-label="Close dialog">${icon("close")}</button></div><h2 id="panel-title">${esc(title)}</h2>${html}</div>`;
     if (!dialog.open) dialog.showModal();
+    screenChanged = performance.now();
     dialog.querySelector(".icon-btn").focus();
   }
-  function closeDialog() { if (dialog.open) dialog.close(); panel = null; }
+  function closeDialog() {
+    if (dialog.open) { dialog.close(); screenChanged = performance.now(); }
+    panel = null;
+  }
   function announce(text) {
     clearTimeout(announcementTimer);
     notice.textContent = "";
@@ -491,6 +496,7 @@
     }
   }
   function goTop() {
+    screenChanged = performance.now();
     screen.focus({preventScroll:true});
     window.scrollTo({top:0,behavior:"auto"});
   }
@@ -610,6 +616,7 @@
     if (!state || place === "saves") place = "deck";
     spendFocus = false;
     closeDialog(); render();
+    screenChanged = performance.now();
     announce(saveMessage() || message);
   }
   // A decision consumes dice only after the save module confirms that the run
@@ -640,6 +647,7 @@
     if (state?.phase === "rescue") {
       const heading = screen.querySelector("#rescue-heading");
       heading?.focus();
+      screenChanged = performance.now();
       if (window.matchMedia("(max-width: 740px)").matches) heading?.closest(".result-panel").scrollIntoView({block:"start"});
     } else goTop();
     if (state) announceTurn();
@@ -693,7 +701,31 @@
     if (transition) return decide(() => saves.change(seen,transition,{launch}),launch);
   }
 
-  let lastRollClick = null;
+  // The second click of a double click can land on a command that the first one
+  // revealed. It belongs to the first gesture, so it activates nothing. Clicks
+  // from a keyboard or assistive technology have no detail and always count.
+  let lastPress = null;
+  document.addEventListener("click",event => {
+    if (!event.detail) return;
+    const reach = event.pointerType === "mouse" ? 8 : 32;
+    const patience = event.detail > 1 ? 900 : 500;
+    if (lastPress && lastPress.time <= screenChanged && event.timeStamp-screenChanged < patience &&
+        Math.hypot(event.clientX-lastPress.x,event.clientY-lastPress.y) < reach) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    lastPress = {time:event.timeStamp, x:event.clientX, y:event.clientY};
+  },true);
+  // Holding Enter or Space is one activation, even if focus moves to a new command.
+  let heldKey = null;
+  document.addEventListener("keydown",event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const onCommand = event.target.closest?.("[data-act]");
+    if (!event.repeat) heldKey = onCommand ? event.key : null;
+    else if (onCommand || heldKey === event.key) event.preventDefault();
+  });
+  document.addEventListener("keyup",event => { if (event.key === heldKey) heldKey = null; });
   screen.addEventListener("error",event => {
     const image = event.target, picture = image.parentElement;
     if (image.tagName !== "IMG" || picture?.tagName !== "PICTURE") return;
@@ -715,17 +747,7 @@
     const control = event.target.closest("[data-act]");
     if (!control || control.disabled) return;
     event.preventDefault();
-    const action = control.dataset.act;
-    // A fast second click can land on a new button after the roll replaces the deck.
-    if (action.startsWith("rescue-") && event.detail > 0 && lastRollClick &&
-        event.timeStamp - lastRollClick.time < 500 &&
-        Math.hypot(event.clientX - lastRollClick.x, event.clientY - lastRollClick.y) < 8) return;
-    lastRollClick = action.startsWith("roll-") && event.detail > 0
-      ? {time:event.timeStamp, x:event.clientX, y:event.clientY} : null;
-    dispatch(action);
-  });
-  document.addEventListener("keydown", event => {
-    if (event.repeat && (event.key === "Enter" || event.key === " ") && state?.phase === "rescue") event.preventDefault();
+    dispatch(control.dataset.act);
   });
   dialog.addEventListener("close",() => { if (!dialog.open) panel = null; });
   dialog.addEventListener("click",event => { if (event.target === dialog) closeDialog(); });

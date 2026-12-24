@@ -236,7 +236,155 @@ def check_headset_save(browser):
     print("PASS headset save review and recovery with gaze alone")
 
 
+COUNT_DRAWS = """value => { window.draws = 0; Math.random = () => { window.draws++; return value; }; }"""
+CROSSING = """game => {
+  let run = game.create('pilot', 2);
+  for (let i = 0; i < 3; i++) run = game.advance(game.roll(run, 'pilot', () => .95));
+  return run;
+}"""
+LAST_STOP = """game => {
+  let run = game.create('pilot', 2);
+  for (let i = 0; i < 2; i++) run = game.advance(game.roll(run, 'pilot', () => .95));
+  return game.roll(run, 'pilot', () => .95);
+}"""
+# The command to press, the command that replaces it, the state it starts from and the dice.
+OVERLAPS = (
+    ("crew-pilot", "roll-pilot", None, .95),
+    ("roll-pilot", "rescue-spend", "game => game.create('pilot', 2)", 0),
+    ("rescue-accept", "advance", PENDING, .95),
+    ("advance", "train-rigger", LAST_STOP, .95),
+    ("train-pilot", "roll-listener", CROSSING, .95),
+)
+SPOT = (300, 300)
+
+
+def progress(page):
+    """The saved run plus the dice drawn since the page was prepared."""
+    return saved(page), page.evaluate("window.draws")
+
+
+def open_at(page, start, value, *commands):
+    # Clear both stores. A commit seconds old would otherwise look like one this tab has missed.
+    assert page.evaluate("""() => new Promise(done => {
+      localStorage.clear();
+      const request = indexedDB.deleteDatabase('far-weather-atlas');
+      request.onsuccess = () => done(true);
+      request.onerror = () => done(false);
+    })""")
+    if start:
+        store(page, start)
+    page.reload()
+    if commands:
+        # Put both commands under one point, whatever the layout does.
+        page.add_style_tag(content=",".join(f'[data-act="{name}"]' for name in commands) +
+                           "{position:fixed!important;left:200px!important;top:260px!important;"
+                           "width:200px!important;height:80px!important;margin:0!important;z-index:99}")
+    page.evaluate(COUNT_DRAWS, value)
+    if commands and commands[0].startswith("crew-"):
+        page.locator(".hero [data-act=launch]").dispatch_event("click")
+
+
+def check_double_click(browser):
+    """R1. The second half of one gesture never activates the command it reveals."""
+    with console(browser) as (_, tab):
+        page = tab()
+        open_at(page, None, .95)
+        page.locator(".hero [data-act=launch]").dblclick(delay=20)
+        page.wait_for_timeout(100)
+        assert page.locator("dialog").is_visible(), "A double click closed the dialog it opened"
+        page.wait_for_timeout(900)
+        page.locator("[data-act=crew-pilot]").click()
+        settle(page)
+        page.wait_for_timeout(900)
+        page.locator("[data-act=roll-pilot]").click()
+        settle(page)
+        page.wait_for_timeout(900)
+        page.locator("[data-act=advance]").dblclick(delay=20)
+        page.wait_for_timeout(100)
+        settle(page)
+        run, draws = progress(page)
+        rolled = len(run["log"][0]["dice"] + run["log"][0]["surges"])
+        assert (run["node"], run["phase"], len(run["log"]), draws) == (1, "encounter", 1, rolled), (run, draws)
+        page.reload()
+        assert page.locator("main h1").inner_text() == "Spindle Field"
+        # Ordinary toggles still answer every click.
+        page.locator("[data-act=sound]").dblclick(delay=20)
+        assert page.locator("[data-act=sound]").get_attribute("aria-pressed") == "false"
+        # A deliberate command elsewhere needs no wait.
+        page.locator("[data-act=roll-pilot]").click()
+        settle(page)
+        page.locator("header [data-act=guide], [data-act=guide]:visible").first.click()
+        page.locator("main h1", has_text="guide").wait_for()
+
+    for touch in (False, True):
+        with console(browser, has_touch=touch) as (_, tab):
+            page = tab()
+            press = page.touchscreen.tap if touch else page.mouse.click
+            for before, after, start, value in OVERLAPS:
+                for pause in (0, 250):
+                    open_at(page, start, value, before, after)
+                    page.locator(f"[data-act={before}]").wait_for()
+                    press(*SPOT)
+                    settle(page)
+                    page.locator(f"[data-act={after}]").wait_for()
+                    once = progress(page)
+                    page.wait_for_timeout(pause)
+                    press(SPOT[0] + (12 if touch else 3), SPOT[1])
+                    page.wait_for_timeout(60)
+                    settle(page)
+                    where = (before, after, "touch" if touch else "mouse", pause)
+                    assert progress(page) == once, (*where, "one gesture ran two commands")
+                page.wait_for_timeout(950)
+                press(*SPOT)
+                page.wait_for_function(
+                    "([slot, before]) => localStorage.getItem(slot) !== before",
+                    arg=[CAMPAIGN, json.dumps(once[0], separators=(",", ":"), ensure_ascii=False)])
+                settle(page)
+                assert progress(page) != once, (before, after, "a deliberate press was ignored")
+    print("PASS double clicks and double taps settle one command at every screen change")
+
+
+def check_held_key(browser):
+    """R1. Holding Enter or Space activates one command until the key is released."""
+    with console(browser) as (_, tab):
+        page = tab()
+        for key in ("Enter", " "):
+            for before, after, start, value in OVERLAPS:
+                open_at(page, start, value, *(() if start else (before,)))
+                page.locator(f"[data-act={before}]").focus()
+                page.keyboard.down(key)
+                for _ in range(4):
+                    page.keyboard.down(key)
+                if key == " ":
+                    page.keyboard.up(key)
+                    page.locator(f"[data-act={after}]").wait_for()
+                    page.keyboard.down(key)
+                page.locator(f"[data-act={after}]").wait_for()
+                settle(page)
+                once = progress(page)
+                # Focus can move to the next command while the key is still down.
+                page.locator(f"[data-act={after}]").focus()
+                for _ in range(4):
+                    page.keyboard.down(key)
+                page.keyboard.up(key)
+                page.wait_for_timeout(60)
+                settle(page)
+                assert progress(page) == once, (key, before, after, "a held key repeated")
+                page.keyboard.press(key)
+                page.wait_for_function(
+                    "([slot, before]) => localStorage.getItem(slot) !== before",
+                    arg=[CAMPAIGN, json.dumps(once[0], separators=(",", ":"), ensure_ascii=False)])
+                settle(page)
+                twice = progress(page)
+                assert twice != once, (before, after, "a deliberate key press was ignored")
+                page.wait_for_timeout(60)
+                assert progress(page) == twice
+    print("PASS held Enter and Space activate one command per press")
+
+
 CHECKS = {
+    "double-click": check_double_click,
+    "held-key": check_held_key,
     "damaged-slots": check_damaged_slots,
     "blocked-storage": check_blocked_storage,
     "tab-race": check_tab_race,
