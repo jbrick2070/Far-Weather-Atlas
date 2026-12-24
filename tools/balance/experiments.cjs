@@ -176,7 +176,7 @@ function forecastReport(forecast) {
       if (lead >= clear && lead > (leads.get(skill) || 0)) leads.set(skill, lead);
     }
     for (const [earlier, leads] of groups) if (leads.size > 1)
-      divided.push(`${names[role]} start, ${names[earlier]} trained first: ` + [...leads].map(([skill, lead]) => `${names[skill]} by up to ${points(lead)}`).join(", "));
+      divided.push(`${names[role]} start, ${earlier ? names[earlier] + " trained first" : "first crossing"}: ` + [...leads].map(([skill, lead]) => `${names[skill]} by up to ${points(lead)}`).join(", "));
   });
   const played = all.map((item, i) => {
     const totals = [0, 0, 0], seen = [0, 0];

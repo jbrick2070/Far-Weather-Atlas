@@ -4,7 +4,6 @@ const game = require("../../game.js");
 const { bonusDistribution, poolDistribution, passChance } = require("./dice.cjs");
 const skills = game.specialties.map(role => role.id);
 const scenes = game.sectors.flatMap(sector => sector.encounters);
-const endings = new Set(game.sectors.map(sector => sector.encounters.at(-1).id));
 const finalHelp = { sketch: "rigger", bridge: "listener", lamps: "pilot" };
 const ferryAids = { pilot: "sketch", rigger: "bridge", listener: "lamps" };
 
@@ -73,7 +72,7 @@ function campaign(specialty, { finale = 17, discount = 1, useFerry = true, locke
         const nextStock = Math.max(0, Math.min(initial.maxSupplies, stock));
         const aid = useFerry ? nextFerry(scene, choice.skill, hit, ferry) : "";
         const read = !forecast || scene.id !== "ledger" ? reader : hit && isTrained(training, choice.skill) ? choice.skill : "";
-        if (!endings.has(scene.id)) return value(turn + 1, nextHull, nextStock, remainingFocus, training, aid, read);
+        if (turn % 3 < 2) return value(turn + 1, nextHull, nextStock, remainingFocus, training, aid, read);
         let bestTraining = 0;
         const refilled = Math.min(initial.maxFocus, remainingFocus + 1);
         for (const skill of trainable(training)) {
