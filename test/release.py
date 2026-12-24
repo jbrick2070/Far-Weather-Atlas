@@ -24,7 +24,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from browser_support import ROOT, Rig, desktop_action, local_game
 
@@ -135,8 +135,17 @@ def check_offline_campaign(root, browser, files):
             rig.page.wait_for_timeout(100)
         assert finished == files, f"Never requested: {sorted(files - finished)}. Unlisted: {sorted(finished - files)}"
         assert not failed, failed
+        status = rig.page.locator("#download-status")
+        expect(status).to_have_text("Everything is loaded. This tab also plays offline.")
         disconnect(rig)
-    # The server process has now stopped as well.
+    # The server process has now stopped as well. The page has promised every picture and recording.
+    lost = rig.run("""async () => {
+      const load = src => new Promise(done => {
+        const image = new Image(); image.onload = () => done(null); image.onerror = () => done(src); image.src = src;
+      });
+      return (await Promise.all([...document.querySelectorAll('link[rel=preload]')].map(link => load(link.href)))).filter(Boolean);
+    }""")
+    assert not lost and rig.run("ExpeditionMusic.missing()") == 0, lost
     fly(rig)
     rig.close()
 
