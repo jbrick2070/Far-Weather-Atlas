@@ -131,3 +131,36 @@ test("each rules version keeps its own Focus guidance", () => {
   const legacy = game.resolve(game.create("listener", 1), "listener", true, sameFace(3));
   assert.deepEqual(newest(legacy).facts, ["You used 1 Focus before the roll."]);
 });
+
+test("surge dice count toward a miss, before and after the decision", () => {
+  // The first die shows six and surges for one more. The final check needs 17.
+  let run = game.create("pilot", 2);
+  for (let turn = 0; turn < 8; turn++) {
+    run = game.advance(game.roll(run, "pilot", () => .95));
+    if (run.phase === "upgrade") run = game.upgrade(run, "pilot");
+  }
+  run = game.roll(run, "rigger", faces(6, 2, 1));
+  const [waiting] = record.entries(run);
+  assert.deepEqual([record.pending(run).total, record.pending(run).shortfall], [9, 7]);
+  assert.equal(waiting.facts[0], "7 short. 17% chance with 1 Focus.");
+  assert.equal(waiting.changes, "Accepting ends the expedition.");
+  assert.deepEqual([waiting.stop, waiting.name, waiting.label], ["S03 / 03", "The Last Window", "Raise the broken mast"]);
+  const [spent] = record.entries(game.rescue(run, true, faces(5)));
+  assert.equal(spent.facts[0], "The roll was 7 short. 1 Focus added 5.");
+});
+
+test("each entry names its stop and what accepting a miss would cost", () => {
+  let run = game.advance(game.roll(game.create("rigger", 2), "rigger", () => .95));
+  run = game.roll(run, "listener", faces(1, 2));
+  const [waiting, settled] = record.entries(run);
+  assert.deepEqual([waiting.stop, settled.stop], ["S01 / 02", "S01 / 01"]);
+  assert.equal(waiting.changes, "If you accept the miss. Lose 1 supply. Keep your Focus.");
+});
+
+test("an original-rules ferry earns no later help and says so nowhere", () => {
+  let run = game.create("pilot", 1);
+  for (let turn = 0; turn < 3; turn++) run = game.advance(game.resolve(run, "pilot", turn === 1, () => .95));
+  const [ferry, focused, plain] = record.entries(run);
+  assert.equal(ferry.name, "A Door in the Dark");
+  assert.deepEqual([ferry.facts, focused.facts, plain.facts], [[], ["You used 1 Focus before the roll."], []]);
+});
