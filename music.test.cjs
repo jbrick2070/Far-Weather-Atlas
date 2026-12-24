@@ -42,6 +42,20 @@ function player({ protocol = "file:", fetch, broken = () => false } = {}) {
   return world;
 }
 
+test("a served page counts the tracks it could not keep and fetches only those again", async () => {
+  let online = false;
+  const { score, requests } = player({ protocol: "http:", fetch: path => Promise.resolve(
+    { ok: online || path !== song, blob: async () => ({}) }) });
+  assert.equal(await score.missing(), 1);
+  assert.equal(requests.length, 3);
+  assert.equal(await score.missing(true), 1);
+  online = true;
+  assert.equal(await score.missing(true), 0);
+  assert.equal(await score.missing(true), 0);
+  assert.deepEqual(requests.slice(3), [song, song]);
+  assert.equal(await player().score.missing(), 0);
+});
+
 test("a local victory plays once across the result and debrief while restored wins stay quiet", async () => {
   const { score, played } = player();
   const result = {sector: 2, phase: "result", last: {success: true}};

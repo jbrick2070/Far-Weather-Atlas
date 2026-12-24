@@ -250,7 +250,7 @@ function openConsole(first) {
     FallowVR: { supported: () => true, enter(adapter) { cockpitView = adapter.view; } }
   };
   runInNewContext(readFileSync(join(__dirname, "app.js"), "utf8"), {
-    window, document, localStorage, performance, navigator: { xr: {} }, setTimeout(fn) { fn(); }, clearTimeout() {}
+    window, document, localStorage, performance, location: { protocol: "file:" }, navigator: { xr: {} }, setTimeout(fn) { fn(); }, clearTimeout() {}
   });
   // A decision settles after the save check. Without IndexedDB that is a microtask.
   const click = act => {

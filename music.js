@@ -42,13 +42,14 @@
     // Keep the compressed recording available after disconnection.
     // The media element decodes it incrementally during playback.
     player.loading = true;
-    fetch(player.path).then(response => {
+    player.kept = fetch(player.path).then(response => {
       if (!response.ok) throw Error("Score download failed.");
       return response.blob();
     }).then(blob => {
       player.copy = URL.createObjectURL(blob);
       setSource(player.copy);
-    }).catch(() => setSource(player.path));
+      return true;
+    }).catch(() => { setSource(player.path); return false; });
   }
 
   for (const [cue, path] of tracks) {
@@ -116,6 +117,12 @@
       if (!enabled) pauseAll();
       update(current);
       report();
+    },
+    // Counts the tracks that a served page has no copy of, after trying those again.
+    async missing(again) {
+      const all = [...players.values()];
+      if (again) for (const player of all) if (!player.copy && !player.loading) load(player);
+      return (await Promise.all(all.map(player => player.kept))).filter(kept => kept === false).length;
     },
     // Calls listener(true) when the current track fails and listener(false) when that ends.
     watch(listener) { notify = listener; },

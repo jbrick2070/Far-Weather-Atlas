@@ -117,6 +117,35 @@
   let vrRoll = null;
   let announcementTimer;
 
+  // Pictures and music stay in memory once they load, so a served page can say when
+  // this tab no longer needs the server. A game opened from its folder is already local.
+  const optionalParts = ["FallowVR", "ExpeditionMusic", "VictoryAtlas", "FerryMesh", "BuoyMesh", "PressureRecorder",
+    "EncounterGeometry", "NeedleStation", "CockpitFinish", "CockpitFittings", "RollGauge"];
+  const pictures = new Map(Array.from(document.querySelectorAll("link[rel=preload][as=image]"),link => [link.href,null]));
+  let download = "";
+  function keepPicture(path) {
+    return new Promise(resolve => {
+      const image = new Image();
+      image.onload = () => { pictures.set(path,image); resolve(); };
+      image.onerror = resolve;
+      image.src = path;
+    });
+  }
+  function showDownload(text) {
+    download = text;
+    const line = screen.querySelector("#download-status");
+    if (line) line.innerHTML = download;
+  }
+  async function downloadMedia(again) {
+    showDownload("Loading pictures and music");
+    const [tracks] = await Promise.all([score?.missing(again),
+      ...Array.from(pictures.keys()).filter(path => !pictures.get(path)).map(keepPicture)]);
+    const files = (tracks || 0) + Array.from(pictures.values()).filter(image => !image).length;
+    if (optionalParts.some(name => !window[name])) showDownload("Part of the game did not load. Reload to try again.");
+    else if (files) showDownload(`${files} ${files === 1 ? "file" : "files"} did not load <button data-act="download">Try again</button>`);
+    else showDownload("Everything is loaded. This tab also plays offline.");
+  }
+
   function readPreferences() {
     try {
       sound = localStorage.getItem(soundKey) === "on";
@@ -199,7 +228,7 @@
   }
   function footer() {
     const status = saveMessage() || (state ? "Expedition saved on this device" : "Solo campaign · Progress saves on this device");
-    return `<footer class="console-footer"><span>${icon("save")}${esc(status)}</span>${state && !ended() ? '<button data-act="restart">Restart expedition</button>' : ""}</footer>`;
+    return `<footer class="console-footer"><span>${icon("save")}${esc(status)}</span><span id="download-status">${download}</span>${state && !ended() ? '<button data-act="restart">Restart expedition</button>' : ""}</footer>`;
   }
   function saveAlert() {
     const held = heldSave();
@@ -694,6 +723,7 @@
       spendFocus = !spendFocus; render(); screen.querySelector("[data-act=focus]")?.focus({preventScroll:true});
       announce(spendFocus ? "Focus on. One extra die for this encounter." : "Focus off."); return;
     }
+    if (id === "download") { downloadMedia(true); screen.focus({preventScroll:true}); return; }
     if (id === "save-keep" || id === "save-discard") return decide(() => saves.settle(id === "save-keep"));
     if (id === "save-resume") return decide(() => saves.resume());
     const transition = transitionFor(id), seen = state, launch = id.startsWith("crew-");
@@ -768,4 +798,5 @@
   navigator.xr?.addEventListener?.("devicechange",describeVR);
   describeVR();
   render();
+  if (location.protocol !== "file:") downloadMedia(false);
 })();

@@ -1,6 +1,8 @@
 """The guide, the flight record and the odds, on the page and in the headset."""
 
-from browser_support import Rig, settle
+from playwright.sync_api import expect
+
+from browser_support import Rig, desktop_action, local_game, settle
 from headset_checks import finish, headset
 
 
@@ -245,7 +247,42 @@ def check_odds_page(browser):
     print("PASS rescue odds, warnings and both choices at 360, 390 and 1366 pixels, and as announced")
 
 
+def check_download_status(browser):
+    """A served page says when it can lose the server, and names what it could not load."""
+    ready = "Everything is loaded. This tab also plays offline."
+    with local_game() as address:
+        blocked = lambda route: route.abort()
+        rig = Rig(browser, reduced_motion="reduce", address=address)
+        line = rig.page.locator("#download-status")
+        expect(line).to_have_text(ready)
+        lost = ("**/iris.webp", "**/a-familiar-voice.mp3")
+        for path in lost:
+            rig.context.route(path, blocked)
+        rig.page.set_viewport_size({"width": 360, "height": 640})
+        rig.page.reload(wait_until="load")
+        expect(line).to_have_text("2 files did not load Try again")
+        assert rig.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        line.locator("button").click()
+        expect(line).to_have_text("2 files did not load Try again")
+        rig.context.unroute(lost[0], blocked)
+        line.locator("button").click()
+        expect(line).to_have_text("1 file did not load Try again")
+        rig.context.unroute(lost[1], blocked)
+        desktop_action(rig.page, "log", within="nav")
+        line.locator("button").click()
+        expect(line).to_have_text(ready)
+        rig.context.route("**/roll-gauge.js*", blocked)
+        rig.page.reload(wait_until="load")
+        expect(line).to_have_text("Part of the game did not load. Reload to try again.")
+        rig.close()
+    rig = Rig(browser, reduced_motion="reduce")
+    assert rig.page.locator("#download-status").inner_text() == ""
+    rig.close()
+    print("PASS the served page reports loaded, missing and retried files, and a local copy stays quiet")
+
+
 CHECKS = {
+    "download-status": check_download_status,
     "flight-log": check_flight_log,
     "odds-headset": check_odds_headset,
     "odds-page": check_odds_page,
