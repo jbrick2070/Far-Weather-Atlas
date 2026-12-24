@@ -142,9 +142,12 @@
     const [tracks] = await Promise.all([score?.missing(again),
       ...Array.from(pictures.keys()).filter(path => !pictures.get(path)).map(keepPicture)]);
     const files = (tracks || 0) + Array.from(pictures.values()).filter(image => !image).length;
-    if (optionalParts.some(name => !window[name])) showDownload("Part of the game did not load. Reload to try again.");
-    else if (files) showDownload(`${files} ${files === 1 ? "file" : "files"} did not load <button data-act="download">Try again</button>`);
-    else showDownload("Everything is loaded. This tab also plays offline.");
+    const broken = optionalParts.some(name => !window[name]);
+    const result = broken ? "Part of the game did not load. Reload to try again."
+      : files ? `${files} ${files === 1 ? "file" : "files"} did not load`
+      : "Everything is loaded. This tab also plays offline.";
+    showDownload(files && !broken ? result + ' <button data-act="download">Try again</button>' : result);
+    if (again) announce(result); // The player asked for this one
   }
 
   function readPreferences() {

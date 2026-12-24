@@ -253,8 +253,9 @@ def check_download_status(browser):
     with local_game() as address:
         blocked = lambda route: route.abort()
         rig = Rig(browser, reduced_motion="reduce", address=address)
-        line = rig.page.locator("#download-status")
+        line, spoken = rig.page.locator("#download-status"), rig.page.locator("#notice")
         expect(line).to_have_text(ready)
+        expect(spoken).to_have_text("")
         lost = ("**/iris.webp", "**/a-familiar-voice.mp3")
         for path in lost:
             rig.context.route(path, blocked)
@@ -262,7 +263,9 @@ def check_download_status(browser):
         rig.page.reload(wait_until="load")
         expect(line).to_have_text("2 files did not load Try again")
         assert rig.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(spoken).to_have_text("")
         line.locator("button").click()
+        expect(spoken).to_have_text("2 files did not load")
         expect(line).to_have_text("2 files did not load Try again")
         rig.context.unroute(lost[0], blocked)
         line.locator("button").click()
@@ -271,6 +274,7 @@ def check_download_status(browser):
         desktop_action(rig.page, "log", within="nav")
         line.locator("button").click()
         expect(line).to_have_text(ready)
+        expect(spoken).to_have_text(ready)
         rig.context.route("**/roll-gauge.js*", blocked)
         rig.page.reload(wait_until="load")
         expect(line).to_have_text("Part of the game did not load. Reload to try again.")
