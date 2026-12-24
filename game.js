@@ -323,6 +323,30 @@
     return surges;
   }
 
+  // Exact odds from the same surge rules. Nothing here draws a die.
+  // One signal or Focus die reaches a shortfall, counting its extra faces.
+  function rescueChance(shortfall, extraFaces = 2) {
+    let ways = 0;
+    for (let n = 1; n <= 6; n++) {
+      if (n === 6 && extraFaces > 0) ways += rescueChance(shortfall - 6, extraFaces - 1);
+      else if (n >= shortfall) ways++;
+    }
+    return ways / 6;
+  }
+
+  // A pool of one signal die and count - 1 ordinary dice meets the target.
+  function passChance(count, target) {
+    let sums = [1];
+    for (let die = 1; die < count; die++) {
+      const next = [];
+      sums.forEach((ways, total) => {
+        for (let n = 1; n <= 6; n++) next[total + n] = (next[total + n] || 0) + ways;
+      });
+      sums = next;
+    }
+    return sums.reduce((passes, ways, total) => passes + ways * rescueChance(target - total), 0) / 6 ** (count - 1);
+  }
+
   function rollPool(choiceId, count, rng) {
     const dice = Array.from({ length: count }, () => face(rng));
     return { choiceId, dice, surges: surgesFor(dice[0], rng) };
@@ -505,7 +529,7 @@
   }
 
   const game = { specialties, sectors, create, encounter, pool, projectOutcome, stakesFor, preview,
-    resolve, roll, rescue, advance, upgrade, restore };
+    rescueChance, passChance, resolve, roll, rescue, advance, upgrade, restore };
   if (typeof window !== "undefined") window.FallowGame = game;
   if (typeof module !== "undefined" && module.exports) module.exports = game;
 })();

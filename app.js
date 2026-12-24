@@ -2,6 +2,7 @@
   "use strict";
 
   const game = window.FallowGame;
+  const record = window.FlightRecord;
   const screen = document.querySelector("#screen");
   const dialog = document.querySelector("#panel");
   const dialogContent = document.querySelector("#panel-content");
@@ -14,7 +15,7 @@
   let atlas = null;
   let atlasLog = null;
   let releaseAtlasCanvas;
-  if (typeof game?.roll !== "function" || !window.SaveSlots) {
+  if (typeof game?.roll !== "function" || !window.SaveSlots || !record) {
     screen.textContent = "The campaign could not load. Reload the game or extract the complete download and open index.html again.";
     return;
   }
@@ -89,6 +90,7 @@
   score?.watch(failed => { musicFailed = failed; soundControl(); });
   score?.enable(music);
   let place = "deck";
+  let reading = null; // The guide section or log entry open in the headset
   let panel = null;
   let spendFocus = false;
   let audioContext;
@@ -167,12 +169,6 @@
     } catch { /* Audio feedback is optional. */ }
   }
 
-  const guide = [
-    ["ship","Follow the transmission","Cross three sectors with three encounters in each. Choose one approach per encounter. Reach the weather station with your hull intact and pass the final transmission check."],
-    ["dice","Read a skill check","Your specialty starts with three six-sided dice. The other skills start with two. Add the faces together and meet or beat the target. If the first die shows six, roll a bonus die. A second six adds one more."],
-    ["focus","Spend focus before a roll","Switch on focus to add one die to your next action. You start with two charges. At each sector crossing, recover one charge and train a skill to add a permanent die."],
-    ["hull","Keep the skiff running","An approach shows its risks before you commit. When a cost exceeds your supplies, the shortfall damages the hull. At zero hull, your expedition ends. Your flight log records every roll."]
-  ];
   function telemetry() {
     const s = state || standby;
     const metric = (label, key, max) => {
@@ -235,7 +231,8 @@
     const sector = state.sector + 1;
     const station = sectors.length - 1;
     const timing = sector === station ? "This is your last chance to train." : "You can train again at the next crossing.";
-    const body = `Ahead lies ${sectors[sector].name}. Add a permanent die to one skill and regain one Focus, up to two. ${timing}`;
+    const refill = state.focus < state.maxFocus ? " and regain one Focus" : ". Your Focus is already full";
+    const body = `Ahead lies ${sectors[sector].name}. Add a permanent die to one skill${refill}. ${timing}`;
     // Preview one training choice against the current log. Never simulate future rolls or spend Focus.
     function forecast(trained, id, sceneId) {
       const node = sectors[station].encounters.findIndex(scene => scene.id === sceneId);
@@ -247,10 +244,12 @@
       const trained = game.upgrade(state, id);
       const iris = forecast(trained, id, "iris");
       const relay = forecast(trained, id, "broadcast");
+      const chance = pool => record.percent(game.passChance(pool, relay.target));
       const detail = [`${state.skills[id]} dice → ${relay.pool} dice.`,
-        `Iris target ${targetRange(iris)}.`, iris.reason,
+        `Iris target ${record.targetRange(iris)}.`, iris.reason,
         sector < station && iris.target > iris.baseTarget && "You can repair it at the workshop.",
-        `Final target ${targetRange(relay)}.`, relay.reason].filter(Boolean).join(" ");
+        `Final target ${record.targetRange(relay)}.`, relay.reason,
+        `Chance ${chance(state.skills[id])} → ${chance(relay.pool)} before Focus.`].filter(Boolean).join(" ");
       return { id, name, detail };
     });
     return { sector, body, options };
@@ -261,13 +260,6 @@
       baseTarget: choice.target, reason: "", ...game.stakesFor(run, choice) };
   }
 
-  function targetRange(check) {
-    return check.target === check.baseTarget ? check.target : `${check.baseTarget} → ${check.target}`;
-  }
-  function targetReason(check) {
-    return check.reason ? `${check.reason} Target ${targetRange(check)}.` : "";
-  }
-
   function actionPhase() {
     const item = game.encounter(state);
     const focusLabel = spendFocus ? "Focus on · +1 die" : "Use focus · +1 die";
@@ -276,41 +268,27 @@
     const status = state.version === 2 ? `<div class="mobile-stats"><span>Hull <b>${state.hull}/${state.maxHull}</b></span><span>Supplies <b>${state.supplies}/${state.maxSupplies}</b></span><span>Focus <b>${state.focus}/${state.maxFocus}</b></span></div>` : "";
     const cards = item.choices.map(choice => {
       const check = approachView(choice);
-      const reason = targetReason(check);
+      const reason = record.cause(check);
       return `<button class="action-card" data-act="roll-${choice.id}"><span class="action-icon">${icon(choice.skill)}</span><span><strong>${esc(choice.label)}</strong><small>${esc(check.stakes)}</small>${reason ? `<small class="cause">${esc(reason)}</small>` : ""}</span><span class="action-info">${check.pool} dice <em>${labelSkill(choice.skill)} · Target ${check.target}</em></span></button>`;
     });
     return `<div class="section-head"><h2>Choose an approach</h2>${focusButton}</div>${hint}${status}<div class="action-list">${cards.join("")}</div>`;
   }
 
-  function pendingCheck() {
-    const pending = state.pending;
-    const choice = game.encounter(state).choices.find(c => c.id === pending.choiceId);
-    const check = game.preview(state, choice.id);
-    const total = [...pending.dice, ...pending.surges].reduce((sum, face) => sum + face, 0);
-    return { ...pending, ...check, total, label: choice.label, shortfall: check.target - total };
-  }
-
   function rescueSummary(check) {
-    return `${check.label}. Rolled ${check.total} against ${check.target}. ${check.shortfall} short. ${state.focus} Focus left.`;
+    return `${check.label}. Rolled ${check.total} against ${check.target}. ${check.shortfall} short. ${check.odds}. ${state.focus} Focus left.`;
   }
 
   function rescuePhase() {
-    const check = pendingCheck();
+    const check = record.pending(state);
     const consequence = check.endsOnMiss
       ? `<strong class="loss">${esc(check.acceptDetail)}</strong>`
       : esc(check.stakes);
-    return `<div class="page-panel result-panel"><p class="eyebrow">${esc(check.label)}</p><h2 class="section-title" id="rescue-heading" tabindex="-1">${check.shortfall} short of the target</h2>
-      ${rolls(check)}<p class="prose">${consequence}</p><p class="prose">You have ${state.focus} Focus left. Spend one to add a die to this roll.</p>
+    return `<div class="page-panel result-panel"><p class="eyebrow">${esc(check.label)}</p><h2 class="section-title" id="rescue-heading" tabindex="-1">${check.shortfall} short · ${check.odds}</h2>
+      ${rolls(check)}<p class="prose">${consequence}</p><p class="prose">You have ${state.focus} Focus left. Spend one to add a die to this roll. ${check.refill}</p>
       <div class="ending-actions">${button("rescue-spend","Spend 1 Focus","primary","focus")}${button("rescue-accept","Accept miss","secondary")}</div></div>`;
   }
-  function resourceChanges(last) {
-    return [[last.hullDelta,"hull"],[last.suppliesDelta,"supplies"],[-last.focusSpent,"focus"]].filter(([value]) => value);
-  }
-  function changeText(last) {
-    return resourceChanges(last).map(([value,key]) => `${key} ${value > 0 ? "up" : "down"} ${Math.abs(value)}`).join(", ") || "Resources steady";
-  }
   function changes(last) {
-    return resourceChanges(last).map(([value,key]) => `<span class="${value > 0 ? "gain" : "loss"}">${value > 0 ? "+" : ""}${value} ${key}</span>`).join(" &nbsp;·&nbsp; ") || "Resources steady";
+    return record.resourceChanges(last).map(([value,key]) => `<span class="${value > 0 ? "gain" : "loss"}">${value > 0 ? "+" : ""}${value} ${key}</span>`).join(" &nbsp;·&nbsp; ") || "Resources steady";
   }
   function rolls(last) {
     function die(value, label, cls = "") {
@@ -319,13 +297,12 @@
     const base = last.dice.map((value,i) => i ? die(value,"Die") : die(value,"Signal die","signal"));
     const surges = last.surges.map(value => die(value,"Surge die","signal"));
     const focus = (last.bonus || []).map(value => die(value,"Focus die","focus-die"));
-    const reason = targetReason(last);
+    const reason = record.cause(last);
     return `<div class="roll-line"><span class="dice">${[...base,...surges].join("")}${focus.length ? `<span class="dice-source">Focus</span>${focus.join("")}` : ""}</span><span class="roll-total"><b>${last.total}</b> / target ${last.target}</span></div>${reason ? `<p class="cause">${esc(reason)}</p>` : ""}`;
   }
   function continueLabel() {
-    const lastInSector = state.node === sectors[state.sector].encounters.length - 1;
-    if (state.hull === 0 || (lastInSector && state.sector === sectors.length - 1)) return "View debrief";
-    return lastInSector ? "Enter sector crossing" : "Next encounter";
+    if (state.hull === 0 || (record.lastStop(state) && state.sector === sectors.length - 1)) return "View debrief";
+    return record.lastStop(state) ? "Enter sector crossing" : "Next encounter";
   }
   function resultPhase() {
     const last = state.last;
@@ -367,27 +344,22 @@
     return brief + `<div class="scene-layout${state.version === 2 && state.phase === "encounter" ? " with-mobile-stats" : ""}"><section>${action}</section><div class="side-stack">${telemetry()}${trace()}</div></div>`;
   }
   function guidePage() {
-    const rules = state?.version === 1 ? guide : guide.map(entry => entry[0] === "focus" ? [
-      "focus", "Use Focus after a miss",
-      "See how far short you rolled. Spend one Focus to add a die, or accept the miss and save it for later. A six adds another face, up to two extra rolls. You start with two charges and regain one at each crossing."
-    ] : entry);
-    const ferry = state?.version === 1 ? "" : '<article class="page-panel">' + icon("route") + '<h2>Bring a little help forward</h2><p class="prose">At the ferry, each approach can earn help for a different way to send the final warning. The approach cards show what you can bring along. Watch for it at the station.</p></article>';
     return `<div class="page-head"><p class="eyebrow">Crew reference</p><h1>Field guide</h1><p class="prose">Everything you need for a run through the Cinder Reach.</p></div>
-      <div class="guide-grid">${rules.map(([symbol,title,body]) => `<article class="page-panel">${icon(symbol)}<h2>${title}</h2><p class="prose">${body}</p></article>`).join("")}${ferry}</div>
+      <div class="guide-grid">${record.guide(state?.version).map(({icon:symbol,title,body}) => `<article class="page-panel">${icon(symbol)}<h2>${esc(title)}</h2><p class="prose">${esc(body)}</p></article>`).join("")}</div>
       <div class="ending-actions">${button("deck","Return to command deck","secondary","arrow")}</div>`;
   }
+  function returnLabel() {
+    return state?.phase === "rescue" ? "Return to Focus decision" : "Return to command deck";
+  }
   function logPage() {
-    const pending = state?.phase === "rescue" ? pendingCheck() : null;
-    const rows = [];
-    if (pending) {
-      rows.push(`<details class="log-item page-panel" open><summary><span class="micro">S${number(state.sector+1)} / ${number(state.node+1)}</span><strong>${esc(game.encounter(state).name)}</strong>Focus decision pending</summary>
-        <p class="prose"><strong>${esc(pending.label)}</strong> · ${pending.shortfall} short of the target</p>${rolls(pending)}
-        <p class="subtle">${esc(pending.acceptDetail)}</p></details>`);
-    }
-    for (const e of [...(state?.log || [])].reverse()) {
-      rows.push(`<details class="log-item page-panel" ${rows.length ? "" : "open"}><summary><span class="micro">S${number(e.sector+1)} / ${number(e.node+1)}</span><strong>${esc(e.encounterName)}</strong><span class="${e.success ? "gain" : "loss"}">${e.success ? "Passed" : "Failed"}</span></summary><p class="prose"><strong>${esc(e.label)}</strong> · ${esc(e.text)}</p>${rolls(e)}<p class="subtle">${changes(e)}</p></details>`);
-    }
-    const back = button("deck",pending ? "Return to Focus decision" : "Return to command deck","secondary","arrow");
+    const rows = record.entries(state).map((e,i) => {
+      const status = e.outcome === "pending" ? esc(e.status) : `<span class="${e.outcome === "passed" ? "gain" : "loss"}">${e.status}</span>`;
+      const story = `<strong>${esc(e.label)}</strong>${e.story ? " · " + esc(e.story) : ""}`;
+      return `<details class="log-item page-panel" ${i ? "" : "open"}><summary><span class="micro">${e.stop}</span><strong>${esc(e.name)}</strong>${status}</summary>
+        <p class="prose">${story}</p>${rolls(e.roll)}${e.facts.map(fact => `<p class="prose">${esc(fact)}</p>`).join("")}
+        <p class="subtle">${e.outcome === "pending" ? esc(e.changes) : changes(e.roll)}</p></details>`;
+    });
+    const back = button("deck",returnLabel(),"secondary","arrow");
     const list = rows.length
       ? `<div class="log-list">${rows.join("")}</div><div class="ending-actions">${back}</div>`
       : `<div class="page-panel empty-log">${icon("log")}<h2 class="section-title">Awaiting first roll</h2><p class="prose">Each approach, dice roll, and outcome will appear here as you fly.</p>${back}</div>`;
@@ -493,10 +465,10 @@
   function announceTurn() {
     if (state.phase === "result") {
       const l = state.last;
-      announce(`${l.label}. Check ${l.success ? "passed" : "failed"}. Rolled ${l.total}, target ${l.target}. ${changeText(l)}.`);
+      announce(`${l.label}. Check ${l.success ? "passed" : "failed"}. Rolled ${l.total}, target ${l.target}. ${record.changeText(l)}.`);
     } else if (state.phase === "rescue") {
-      const check = pendingCheck();
-      announce(`${rescueSummary(check)} Spend one Focus to add a die, or accept the miss. ${check.acceptDetail}`);
+      const check = record.pending(state);
+      announce(`${rescueSummary(check)} Spend one Focus to add a die, or accept the miss. ${check.acceptDetail} ${check.refill}`.trim());
     } else {
       announce(screen.querySelector("h1").textContent);
     }
@@ -542,24 +514,27 @@
       return {...view,compact:!state,eyebrow:"Prepare for launch",title:"Choose your specialty",body:"Your specialty starts with three dice. Your other skills start with two.",
         actions:[...game.specialties.map(r=>act("crew-"+r.id,r.name,r.description,r.id)),act("close","Back")]};
     }
-    const returnAction = act("deck",ended() ? "Return to debrief" : "Return to console");
+    const returnAction = act("deck",state?.phase === "rescue" ? "Return to Focus decision" : ended() ? "Return to debrief" : "Return to console");
     if (place === "saves" && held) {
       return {...view,compact:false,eyebrow:"Expedition record",title:held.title,body:held.body,
         actions:[act("save-keep",held.keep),act("save-discard",held.discard),returnAction]};
     }
+    // One subject at a time on the left. Its neighbours stay beside the way back.
+    function reader(eyebrow,title,items,empty) {
+      const open = items.find(item => item.id === reading) || items[0];
+      const actions = items.map(item => ({...act(item.id,item.label,item.detail),symbol:glyphs[item.symbol],selected:item === open}));
+      return {...view,compact:false,eyebrow,title,roll:open?.roll,body:open?.body || empty,actions:[returnAction,...actions]};
+    }
     if (place === "guide") {
-      const rules = guide.map(([id,title,copy]) => id === "focus" && state?.version !== 1
-        ? "Spend Focus after a miss. Add a die to the same roll. Sixes can add up to two more faces."
-        : `${title}. ${copy}`);
-      return {...view,compact:false,eyebrow:"Crew reference",title:"Field guide",body:rules.join("\n\n"),actions:[returnAction]};
+      return reader("Crew reference","Field guide",record.guide(state?.version).map(({icon:symbol,title,body},i) =>
+        ({id:"read-section-"+i,label:title,symbol,body:`${title}\n\n${body}`})));
     }
     if (place === "log") {
-      const entries = (state?.log || []).map(e => `${e.encounterName} · ${e.label}. ${e.success ? "Passed" : "Missed"} (${e.total}/${e.target}).`);
-      if (state?.phase === "rescue") {
-        const check = pendingCheck();
-        entries.push(`${game.encounter(state).name} · ${check.label}. Rolled ${check.total}/${check.target}. Focus decision pending.`);
-      }
-      return {...view,compact:false,eyebrow:"Expedition record",title:"Flight log",body:entries.join("\n") || "Awaiting first roll.",actions:[returnAction]};
+      const symbol = {pending:"focus",passed:"check",failed:"close"};
+      return reader("Expedition record","Flight log",record.entries(state).map(e => ({
+        id:"read-check-"+e.turn,label:e.name,detail:`${e.stop} · ${e.status} · ${e.roll.total} / ${e.roll.target}`,symbol:symbol[e.outcome],roll:e.roll,
+        body:[`${e.name} · ${e.label}.`,e.story,e.cause,...e.facts,e.changes + "."].filter(Boolean).join(" ").replace(/\.\.$/,".")
+      })),"Awaiting first roll.");
     }
     if (!state) {
       const actions = [act("launch","Launch expedition")];
@@ -580,21 +555,21 @@
     const sector = sectors[state.sector];
     const heading = `Sector ${state.sector+1} · ${sector.name} · Encounter ${state.node+1}/${sector.encounters.length}`;
     if (state.phase === "rescue") {
-      const check = pendingCheck();
-      return {...view,rescue:true,eyebrow:heading,title:"Spend Focus?",body:`${check.label}. ${check.shortfall} short. ${state.focus} Focus left.`,
-        roll:check, actions:[act("rescue-spend","Spend 1 Focus","Add a die to this roll."),act("rescue-accept","Accept miss",check.acceptDetail)]};
+      const check = record.pending(state);
+      return {...view,rescue:true,eyebrow:heading,title:"Spend Focus?",body:[`${check.label}. ${check.shortfall} short. ${state.focus} Focus left.`,check.refill].filter(Boolean).join(" "),
+        roll:check, actions:[act("rescue-spend","Spend 1 Focus",`Add a die to this roll. ${check.chance === 1 ? "It passes this check." : check.odds + "."}`),act("rescue-accept","Accept miss",check.acceptDetail)]};
     }
     if (state.phase === "result") {
       const l = state.last;
       return {...view,eyebrow:heading,title:l.success ? "Check passed" : "Check failed",
-        roll:l, body:[l.label + ".",targetReason(l),l.text,changeText(l) + "."].filter(Boolean).join(" "),
+        roll:l, body:[l.label + ".",record.cause(l),l.text,record.changeText(l) + "."].filter(Boolean).join(" "),
         recorder:e.id === "wake" ? {outcome:l.success ? "hit" : "miss",skill:l.skill,start:vrRoll?.state === state ? vrRoll.start : null} : null,
         actions:[act("advance",continueLabel())]};
     }
     const reasons = [];
     const actions = e.choices.map(c => {
       const check = approachView(c);
-      if (check.reason) reasons.push(`${c.label}. ${targetReason(check)}`);
+      if (check.reason) reasons.push(`${c.label}. ${record.cause(check)}`);
       return {...act("roll-"+c.id,c.label,`${labelSkill(c.skill)} · ${check.pool}d6 vs ${check.target}. ${check.stakes}`,c.skill),
         skill:labelSkill(c.skill),pool:check.pool,target:check.target,stakes:check.stakes};
     });
@@ -691,8 +666,9 @@
     chirp();
     if (id === "close") { closeDialog(); return; }
     if (["deck","log","guide","saves"].includes(id)) {
-      closeDialog(); place = id; render(); goTop(); return;
+      closeDialog(); place = id; reading = null; render(); goTop(); return;
     }
+    if (id.startsWith("read-")) { reading = id; return; }
     if (id === "launch" || id === "restart" || /^sector-[0-2]$/.test(id)) {
       showDialog(id === "launch" ? "crew" : id); return;
     }

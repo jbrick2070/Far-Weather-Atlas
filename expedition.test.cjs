@@ -7,6 +7,7 @@ const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 const game = require("./game.js");
 const saveSlots = require("./save-slots.js");
+const flightRecord = require("./flight-record.js");
 const legacy = require("./test/fixtures/campaign-v1.json");
 const current = require("./test/fixtures/campaign-v2.json");
 const { poolDistribution, passChance } = require("./tools/balance/dice.cjs");
@@ -244,7 +245,7 @@ function openConsole(first) {
     addEventListener(type, listener) { if (type === "click") onClick.push(listener); }
   };
   const window = {
-    FallowGame: game, SaveSlots: saveSlots, localStorage,
+    FallowGame: game, SaveSlots: saveSlots, FlightRecord: flightRecord, localStorage,
     addEventListener() {}, scrollTo() {}, isSecureContext: true,
     FallowVR: { supported: () => true, enter(adapter) { cockpitView = adapter.view; } }
   };
@@ -288,6 +289,10 @@ function trainingDetails(crossing) {
     const skill = id.slice("train-".length);
     const trained = game.upgrade(crossing, skill);
     assert.ok(detail.startsWith(`${crossing.skills[skill]} dice → ${trained.skills[skill]} dice.`));
+    // The odds use the displayed target and today's log, before and after this one die.
+    const [text, target, before, after] = detail.match(/Final target (?:17 → )?(\d+)\..*Chance (\S+?%) → (\S+?%) before Focus\.$/);
+    const chance = pool => Math.round(100 * passChance(poolDistribution(pool), Number(target))) + "%";
+    assert.deepEqual([before, after], [chance(crossing.skills[skill]), chance(trained.skills[skill])], text);
     assert.ok(screen.innerHTML.replaceAll("&#39;", "'").includes(detail), "Desktop and cockpit training forecasts must agree");
     return [skill, detail];
   }));
@@ -306,7 +311,7 @@ test("both crossings show projected dice and the earned iris and final targets o
       const details = trainingDetails(crossing);
       assert.ok(details[iris].includes("Iris target " + irisChange));
       assert.match(details[final], /Final target 17 → 16\. The ferry/);
-      for (const other of skills.filter(skill => skill !== final)) assert.match(details[other], /Final target 17\.$/);
+      for (const other of skills.filter(skill => skill !== final)) assert.match(details[other], /Final target 17\. Chance/);
     }
   }
 });
@@ -323,7 +328,7 @@ test("training reflects collar damage and repair while legacy runs retain the or
     assert.doesNotMatch(pilot, /repair it at the workshop/);
   }
   for (const text of Object.values(trainingDetails(legacy.saves.beforeTraining))) {
-    assert.match(text, /Iris target \d+\. Final target 14\.$/);
+    assert.match(text, /Iris target \d+\. Final target 14\. Chance/);
   }
 });
 

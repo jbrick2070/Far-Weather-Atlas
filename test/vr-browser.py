@@ -26,6 +26,7 @@ from playwright.sync_api import sync_playwright
 
 import decision_checks
 import headset_checks
+import record_checks
 from browser_support import BROWSER_TIMEOUT, GAME, ROOT, SIMULATOR, Rig, desktop_action, local_game
 
 
@@ -111,7 +112,9 @@ def check_gaze(browser, capture):
     rig.button("deck")
     assert rig.view()["rescue"] and rig.saved() == pending
     rig.click(rig.label("Log"))
-    assert rig.view()["title"] == "Flight log" and "Focus decision pending" in rig.view()["body"]
+    entry = next(action for action in rig.view()["actions"] if action["id"] == "read-check-0")
+    assert rig.view()["title"] == "Flight log" and "Focus decision pending" in entry["detail"], entry
+    assert "5 short. 33% chance with 1 Focus." in rig.view()["body"], rig.view()["body"]
     rig.button("deck")
     assert rig.view()["rescue"] and rig.saved() == pending
     rig.exit()
@@ -626,7 +629,7 @@ def checks(capture):
         "plates-http": partial(check_desktop_plates, capture=capture, games=(None,)),
         "plate-fallback": check_plate_fallback,
     }
-    return groups | decision_checks.CHECKS | headset_checks.CHECKS
+    return groups | decision_checks.CHECKS | headset_checks.CHECKS | record_checks.CHECKS
 
 
 def run_parallel(names, jobs, args):

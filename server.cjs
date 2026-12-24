@@ -11,6 +11,7 @@ const releaseFiles = new Set([
   "styles.css",
   "app.js",
   "game.js",
+  "flight-record.js",
   "save-slots.js",
   "music.js",
   "vr.js",

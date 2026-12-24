@@ -37,7 +37,7 @@
     const text = (value, x, y, color) => { ctx.fillStyle = color; ctx.fillText(value, x, y); };
     const mark = new Path2D("m1 30 19-26 2 11-11 15zm15 0 9-13 8-2-10 15zm11 0 8-11 5 11z");
     const paths = new Map();
-    let buttons = [], bodyPage = 0, actionsPage = 0, desk = reportDesk;
+    let buttons = [], bodyPage = 0, actionsPage = 0, bodyShown = null, desk = reportDesk;
 
     function lines(value, maxWidth) {
       const out = [];
@@ -315,6 +315,8 @@
       const copyFits = atlas && bodyTop + copy.length * bodyStep < atlasPlate.y - 12;
       const maxLines = copyFits ? copy.length : Math.max(1, Math.floor((navigationTop - bodyTop - 10) / bodyStep));
       const pages = Math.max(1, Math.ceil(copy.length / maxLines));
+      // Another log entry or guide section starts from its first page.
+      if (view.body !== bodyShown) { bodyPage = 0; bodyShown = view.body; }
       bodyPage = Math.min(bodyPage, pages - 1);
       copy.slice(bodyPage * maxLines, (bodyPage + 1) * maxLines)
         .forEach((s, i) => text(s, left, bodyTop + i * bodyStep, ink.soft));
@@ -329,7 +331,8 @@
       }
       pageButtons("body", left, leftWidth, bodyPage, pages, n => { bodyPage = n; });
 
-      const actionPages = [[]];
+      // The guide's six subjects and the way back fit one page at this spacing.
+      const actionGap = 12, actionPages = [[]];
       let used = 0;
       for (const action of (view.actions || [])) {
         font(35, "sans-serif", 650);
@@ -342,7 +345,7 @@
           used = 0;
         }
         actionPages[actionPages.length - 1].push({ action, label, detail, h });
-        used += h + 13;
+        used += h + actionGap;
       }
       actionsPage = Math.min(actionsPage, actionPages.length - 1);
       let y = 196;
@@ -351,7 +354,7 @@
         const hot = highlighted(key);
         rect(right, y, rightWidth, h, hot ? ink.amber : ink.line);
         rect(right + 2, y + 2, rightWidth - 4, h - 4, hot ? "#523623" : ink.card);
-        if (hot) rect(right + 2, y + 2, 5, h - 4, ink.amber);
+        if (hot || action.selected) rect(right + 2, y + 2, 5, h - 4, ink.amber);
         const titleH = 34+40*label.length;
         if (gazeOnly && detail.length) rect(right+2,y+2,rightWidth-4,titleH-2,hot ? "#523623" : "#273437");
         symbol(action.symbol,right+25,y+21,26,hot ? ink.amber : deckInk.mint);
@@ -360,7 +363,7 @@
         font(26);
         detail.forEach((s, n) => text(s, right + 25, y + 25 + 40 * label.length + 32 * n, ink.soft));
         region(key,right,y,rightWidth,gazeOnly && detail.length ? titleH : h,() => activate(action.id));
-        y += h + 13;
+        y += h + actionGap;
       }
       pageButtons("actions", right, rightWidth, actionsPage, actionPages.length, n => { actionsPage = n; });
     }

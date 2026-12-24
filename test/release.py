@@ -29,7 +29,7 @@ from playwright.sync_api import sync_playwright
 from browser_support import ROOT, Rig, desktop_action, local_game
 
 
-REQUIRED = {"index.html", "styles.css", "game.js", "save-slots.js", "app.js"}
+REQUIRED = {"index.html", "styles.css", "game.js", "flight-record.js", "save-slots.js", "app.js"}
 # Without these the game must still play from launch to debrief on the desktop.
 VR_REQUIRED = REQUIRED | {"vr.js", "assets/encounter-geometry.js"}
 
