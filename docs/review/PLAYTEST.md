@@ -28,7 +28,7 @@ Ask for each flight, before the player chooses:
 2. What does spending one Focus do, and how likely is it to work?
 3. What will you do, and why?
 
-Let the player finish the flight. At the Last Window, ask why the Rigger's target is 16 when the others show 17.
+Let the player finish the `full` flight. At the Last Window, ask why the Rigger's target is 16 when the others show 17. Skip that question on `worn`, which often ends early.
 
 | | full: accept | worn: accept | Focus cost | Chance | Target 16 | Where they looked |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -41,24 +41,32 @@ Let the player finish the flight. At the Last Window, ask why the Rigger's targe
 
 ## Part 2 · Does a forecast bonus change training?
 
-Only after Part 1. Build the two playtest copies. Each has its own save, so real expeditions are safe.
+Only after Part 1. Build and start one playtest copy. Give half the players the 3-point copy and half the 4-point copy. Each has its own save, so real expeditions are safe.
 
 ```powershell
 node prototypes/forecast.cjs 3
 ```
 
+That command prints the line that starts the copy. Load two flights into it, one after the other, and alternate which comes first:
+
 ```powershell
-node prototypes/forecast.cjs 4
+node tools/playtest/flights.cjs full 3
 ```
 
-Each command prints the line that starts its copy. Let each player fly one expedition in each, alternating the order. At both crossings, ask which skill they will train and why.
+```powershell
+node tools/playtest/flights.cjs worn 3
+```
 
-| | Copy | Start | First training | Second training | Reason | Skiff at the time |
+Both stop at the second crossing. A Rigger has trained Rigger once and holds the ferry's sketch, with two Focus. The skiffs differ: six hull and six supplies in `full`, two hull and one supply in `worn`. Nothing else that matters to the choice is different. For the 4-point copy, use 4 in all three commands.
+
+At the crossing, ask which skill the player will train and why. Then let them finish the flight.
+
+| | Copy | First flight | Training in full | Reason | Training in worn | Reason |
 | --- | --- | --- | --- | --- | --- | --- |
-| Player 1 | 3 | | | | | |
-| Player 1 | 4 | | | | | |
+| Player 1 | 3 | full | | | | |
+| Player 2 | 4 | worn | | | | |
 
-If everyone trains the same way whatever state the skiff is in, the rule has failed. The model already predicts this for best play. Six players can show misunderstanding, not balance.
+If players train the same way in both skiffs, the rule has not made the state of the flight matter. The model already predicts this for best play. Six players can show misunderstanding, not balance.
 
 ## What to do with the result
 

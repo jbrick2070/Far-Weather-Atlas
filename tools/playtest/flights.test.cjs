@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const game = require("../../game.js");
 const record = require("../../flight-record.js");
-const { fly } = require("./flights.cjs");
+const { fly, copyRules } = require("./flights.cjs");
 
 test("the comprehension flights share one missed roll and differ only in what a miss costs", () => {
   const full = fly("full"), worn = fly("worn");
@@ -24,10 +24,29 @@ test("the comprehension flights share one missed roll and differ only in what a 
   assert.match(record.pending(worn).acceptDetail, /^Accepting this miss wrecks the skiff\./);
 });
 
+test("the playtest copies offer one training choice to two skiffs in different shape", () => {
+  for (const benefit of [3, 4]) {
+    const rules = copyRules(benefit), [full, worn] = ["full", "worn"].map(name => fly(name, benefit));
+    for (const run of [full, worn]) {
+      assert.deepEqual(rules.restore(JSON.parse(JSON.stringify(run))), run);
+      assert.deepEqual([run.phase, run.sector, run.upgrades], ["upgrade", 1, ["rigger"]]);
+      assert.deepEqual(run.skills, full.skills);
+      assert.equal(run.log[2].choiceId, "pilot");
+      assert.equal(run.log[2].success, true, "The ferry gives both flights the same help");
+    }
+    assert.ok(full.hull - worn.hull >= 3 && full.supplies - worn.supplies >= 3, [full, worn].map(run => [run.hull, run.supplies]).join(" and "));
+  }
+});
+
 test("the printed line loads the flight and nothing else", () => {
-  const line = execFileSync(process.execPath, [require.resolve("./flights.cjs"), "worn"], { encoding: "utf8" });
-  const stored = {};
-  new Function("localStorage", "location", line)({ setItem(key, value) { stored[key] = value; } }, { reload() {} });
-  assert.deepEqual(Object.keys(stored), ["fallow-signal.campaign.v2"]);
-  assert.deepEqual(JSON.parse(stored["fallow-signal.campaign.v2"]), fly("worn"));
+  for (const [options, slot, run] of [
+    [["worn"], "fallow-signal.campaign.v2", fly("worn")],
+    [["full", "4"], "far-weather-atlas.prototype.forecast-4.campaign", fly("full", 4)]
+  ]) {
+    const line = execFileSync(process.execPath, [require.resolve("./flights.cjs"), ...options], { encoding: "utf8" });
+    const stored = {};
+    new Function("localStorage", "location", line)({ setItem(key, value) { stored[key] = value; } }, { reload() {} });
+    assert.deepEqual(Object.keys(stored), [slot]);
+    assert.deepEqual(JSON.parse(stored[slot]), run);
+  }
 });
