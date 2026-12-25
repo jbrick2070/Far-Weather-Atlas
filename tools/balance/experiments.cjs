@@ -29,8 +29,10 @@ function passChance(count, target) {
 const rescues = Array.from({ length: 40 }, (_, shortfall) => game.rescueChance(shortfall));
 
 // engine and version let the same solver check a prototype of these rules. rule takes
-// one from training.cjs and checks its win rate, for value() only.
-function solver(role, { forecast = 0, training = "any", repairs = false, rule = {}, engine = game, version = 2 } = {}) {
+// one from training.cjs and checks its win rate, for value() only. A prototype that
+// draws something at a crossing lists it in arrivals and adds it to the key in detail.
+function solver(role, { forecast = 0, training = "any", repairs = false, rule = {}, engine = game, version = 2, detail = () => "",
+  arrivals = run => rule.reveal ? rule.reveal(3 * run.sector + 3, run.x).map(([chance, x]) => [chance, { ...run, x }]) : [[1, run]] } = {}) {
   const start = { ...engine.create(role, version), x: 0 };
   const values = new Map(), reachable = [];
   const isTrained = (run, skill) => run.skills[skill] > start.skills[skill];
@@ -42,7 +44,7 @@ function solver(role, { forecast = 0, training = "any", repairs = false, rule = 
       const entry = find(run, id);
       return entry ? entry.choiceId[0] + Number(entry.success) : "";
     });
-    return [run.phase, run.sector, run.node, run.x, run.hull, run.supplies, run.focus, ...skills.map(skill => run.skills[skill]), ...past].join();
+    return [run.phase, run.sector, run.node, run.x, run.hull, run.supplies, run.focus, ...skills.map(skill => run.skills[skill]), ...past, detail(run)].join();
   }
 
   function targetOf(run, check, skill) {
@@ -97,9 +99,9 @@ function solver(role, { forecast = 0, training = "any", repairs = false, rule = 
     const key = keyOf(run);
     if (!values.has(key)) {
       if (run.phase === "upgrade") reachable.push(run);
-      const shown = run.phase === "upgrade" && rule.reveal ? rule.reveal(3 * run.sector + 3, run.x) : [[1, run.x]];
-      values.set(key, shown.reduce((sum, [chance, x]) => sum + chance * Math.max(...(run.phase === "upgrade"
-        ? departures({ ...run, x }).map(item => value(item.next)) : options(run).map(option => option.value))), 0));
+      values.set(key, run.phase === "upgrade"
+        ? arrivals(run).reduce((sum, [chance, seen]) => sum + chance * Math.max(...departures(seen).map(item => value(item.next))), 0)
+        : Math.max(...options(run).map(option => option.value)));
     }
     return values.get(key);
   }
