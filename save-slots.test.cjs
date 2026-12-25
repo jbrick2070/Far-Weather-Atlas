@@ -24,6 +24,10 @@ function device() {
       if (key !== counter) box.writes.push(key);
       slots.set(key, raw);
     },
+    removeItem(key) {
+      if (!box.readable) throw new DOMException("Denied", "SecurityError");
+      slots.delete(key);
+    },
     saved: version => JSON.parse(slots.get(names[version])),
     put(run) { slots.set(names[run.version], JSON.stringify(run)); }
   };
@@ -174,6 +178,42 @@ test("clearing both slots returns a saved run to launch and denied storage plays
   await b.change(b.run, game.advance);
   assert.equal(b.status().kind, "saved");
   assert.deepEqual(box.saved(2), b.run);
+});
+
+test("an older-format expedition that the player keeps is the one a reload shows", async () => {
+  const box = device(), visit = commitQueue();
+  box.put(started("pilot", 1));
+  const a = tab(box, visit), b = tab(box, visit);
+  box.writable = false;
+  await a.change(a.run, run => game.resolve(run, "pilot", false, face(6)));
+  box.writable = true;
+  await b.change(b.run, () => started("rigger"), { launch: true });
+  a.refresh();
+  assert.equal(a.status().kind, "conflict");
+  assert.equal(a.status().stored.specialty, "rigger");
+  const kept = a.run;
+  assert.equal((await a.settle(true)).status, "done");
+  assert.equal(a.status().kind, "saved");
+  for (const view of [tab(box, visit), (b.refresh(), b)]) assert.deepEqual(view.run, kept);
+  assert.equal((await a.change(a.run, game.advance)).status, "done");
+  assert.deepEqual(tab(box, visit).run, a.run);
+
+  // Bytes that cannot be read are never removed, only parked.
+  box.slots.set(names[2], "{");
+  a.refresh();
+  await a.change(a.run, run => game.resolve(run, "pilot", false, face(6)));
+  assert.equal(box.slots.get(names[2]), "{");
+});
+
+test("a damaged older save says nothing about a healthy newer one", () => {
+  const box = device();
+  box.put(started());
+  box.slots.set(names[1], "{");
+  assert.equal(tab(box).status().kind, "saved");
+  box.slots.set(names[2], "{");
+  assert.equal(tab(box).status().kind, "unreadable");
+  box.put(started("pilot", 1));
+  assert.equal(tab(box).status().parked.version, 1);
 });
 
 test("a settled choice is asked again when the record moves underneath it", async () => {

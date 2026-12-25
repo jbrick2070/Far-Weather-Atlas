@@ -177,9 +177,16 @@
 
     function write(commit, record) {
       const raw = JSON.stringify(run);
+      // Any readable run in a newer format was declined by the player. It would
+      // hide this one on the next visit. Unreadable bytes stay where they are.
+      const declined = versions.filter(version => version > run.version && slots[version].run);
       try {
         storage().setItem(keys[run.version], raw);
         slots = { ...slots, [run.version]: { raw, run } };
+        for (const version of declined) {
+          storage().removeItem(keys[version]);
+          slots = { ...slots, [version]: { raw: null, run: null } };
+        }
         unsaved = denied = false;
       } catch { unsaved = true; return; }
       const at = Math.max(Date.now(), known + 1);
@@ -231,7 +238,8 @@
     function status() {
       if (hold) return { kind: hold, stored: stored() };
       if (unsaved || denied) return { kind: "unavailable" };
-      const unreadable = versions.some(version => damaged(slots[version]));
+      // Below a healthy run, an older record is out of use, readable or not.
+      const unreadable = versions.some(version => damaged(slots[version]) && !(run?.version >= version));
       if (unreadable) return { kind: run ? "parked" : "unreadable", parked: run ? null : parked() };
       return { kind: "saved" };
     }
