@@ -54,7 +54,7 @@ Score the Focus cost and the chance on the first flight only. They are the same 
 
 ## Part 2 · Does a forecast bonus change training?
 
-Only after Part 1. The 3-point and 4-point copies have one extra rule each. A bar at the top of the page says that it is a playtest copy, but not what is different.
+Only after Part 1. The 3-point and 4-point copies have one extra rule each. A bar at the top of the page says that it is a playtest copy, but not what is different. With only three players, give everyone the 3-point copy.
 
 Both flights stop at the second crossing. A Rigger has trained Rigger once and holds the ferry's sketch, with two Focus. The skiffs differ: six hull and six supplies in `full`, two hull and one supply in `worn`. Nothing else that matters to the choice is different.
 
@@ -90,7 +90,7 @@ Before the first flight, say: "There is no right answer, and choosing the same t
 | Player 5 | Returning | own | | | | | |
 | Player 6 | Returning | clear | | | | | |
 
-**Pass, decided before anyone plays:** at least four of the six say that the storm raises one skill's final target, choose a different first lesson in the two flights, and give the storm as their reason.
+**Pass, decided before anyone plays:** at least two thirds of the players, so four of six or two of three, say that the storm raises one skill's final target, choose a different first lesson in the two flights, and give the storm as their reason.
 
 After the last flight, ask three more questions. The answers do not count towards the pass.
 
@@ -111,7 +111,7 @@ This is what each first lesson leads to, in percent:
 
 "Flights won" is for a player who takes the best chance on the screen from then on. The screen cannot count the second lesson. A player who weighs its two chances by the forecast trains Pilot in both flights, and has read the screen correctly. If several do, the screen needs work, not the players.
 
-**Leave the crew-help copy out of this test.** It is there to try. For a player who takes the best chance on the screen, the starting skill is always its best first lesson, so the result would say little.
+**Leave the crew-help copy out of this test.** It is there to try. In both flights, a player who takes the best chance on the screen from then on would do best to train Pilot first, so the result would say little.
 
 ## What to do with the result
 

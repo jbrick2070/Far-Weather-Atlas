@@ -35,17 +35,34 @@ test("a second reading of the storm and of crew help gives the same win rates", 
   near(solver("rigger", { rule: alone }).value(), solve(1, forecast).value, "the forecast alone");
 });
 
-test("a plain player's first lesson depends on the storm only without crew help", () => {
-  // Wins after each first lesson for the Pilot in the fixed flights of docs/review/PLAYTEST.md, part 3
-  const follow = thumbs["highest chance shown"], wins = (name, order) => [0, 1, 2].map(lesson => {
-    const rule = rules.find(entry => entry[0] === name)[1];
-    const [{ lessons }] = solve(0, rule, { plain: true, training: (run, ...rest) => run.turn === 3 ? lesson : follow(run, ...rest) }).crossings()
-      .filter(({ run }) => run.turn === 3 && run.x % 16 === order && run.aid === 1 && run.hull === 6 && run.supplies === 5 && run.focus === 2);
-    return Math.round(100 * lessons[0].value);
-  });
-  assert.deepEqual([1, 4].map(order => wins("Storm forecast 60 / 40 / clear", order)), [[72, 77, 70], [91, 75, 70]]);
-  for (let order = 1; order <= 6; order++) {
-    const [pilot, ...others] = wins("50 / 30 / 20 with crew help, final target 18", order);
-    assert.ok(pilot > Math.max(...others), `order ${order}`);
+// Every state in which a plain player can reach the first crossing, with the wins
+// after each first lesson there. The second lesson follows the screen.
+function firstLessons(start, rule) {
+  const states = new Map(), follow = thumbs["highest chance shown"];
+  for (const lesson of [0, 1, 2]) {
+    const training = (run, ...rest) => run.turn === 3 ? lesson : follow(run, ...rest);
+    for (const { run, weight, lessons } of solve(start, rule, { plain: true, training }).crossings()) {
+      if (run.turn !== 3) continue;
+      const key = [run.hull, run.supplies, run.focus, run.aid, run.x].join(), state = states.get(key) || { run, weight, wins: [] };
+      state.wins[lesson] = lessons[0].value;
+      states.set(key, state);
+    }
   }
+  return [...states.values()];
+}
+
+test("a plain player's first lesson depends on the storm, and much less with crew help", () => {
+  // The Pilot in the two fixed flights of docs/review/PLAYTEST.md, part 3
+  const crew = find("50 / 30 / 20 with crew help, final target 18");
+  const fixed = rule => [1, 4].map(order => firstLessons(0, rule).find(({ run }) =>
+    run.x % 16 === order && run.aid === 1 && run.hull === 6 && run.supplies === 5 && run.focus === 2).wins.map(win => Math.round(100 * win)));
+  assert.deepEqual(fixed(forecast), [[72, 77, 70], [91, 75, 70]]);
+  for (const [pilot, ...others] of fixed(crew)) assert.ok(pilot > Math.max(...others));
+  // How often another first lesson beats the starting skill, and what the starting skill costs on average, in percent
+  const found = [0, 1, 2].map(start => {
+    const states = firstLessons(start, crew), sum = part => states.reduce((all, state) => all + state.weight * part(state), 0);
+    const lost = ({ wins }) => Math.max(...wins) - wins[start];
+    return [sum(state => lost(state) > 1e-9), sum(lost)].map(part => (100 * part / sum(() => 1)).toFixed(2));
+  });
+  assert.deepEqual(found, [["0.39", "0.01"], ["0.00", "0.00"], ["14.73", "0.08"]]);
 });

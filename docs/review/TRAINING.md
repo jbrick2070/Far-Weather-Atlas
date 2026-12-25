@@ -96,7 +96,7 @@ All but the first take the best chance at every check. A second program played 1
 
 The model and the flights showed three more things:
 
-- **Crew help does not yet give most players a first choice.** If you take the best chance at every check, your starting skill is always the best first lesson, whatever the forecast says. Another lesson pays only with near-perfect play afterwards. Ignoring the forecast costs such a player nothing.
+- **Crew help does not yet give most players a first choice.** If you take the best chance at every check, your starting skill is usually the best first lesson, whatever the forecast says. Another one wins more in 15% of first crossings for a Listener start, 0.4% for a Pilot start and none for a Rigger start. But always making it the first lesson costs less than 0.1 points on average. Gaining more from another one takes near-perfect play afterwards.
 - **The simple copy does give them one.** With a likely storm over the Pilot's own relay, training Rigger first wins 77% and training Pilot 72%. With the Pilot's relay clear, Pilot wins 91% and Rigger 75%.
 - **The screen cannot count the second lesson.** Its best chance, weighed by the forecast, favours the wrong first lesson in a third of flights in the simple copy. With perfect play afterwards that costs 7 to 10 points. My first version showed only the weighed number. The copies now show the clear and the stormed chance apart, so the player has to judge.
 
@@ -114,10 +114,14 @@ The model and the flights showed three more things:
 
 Gemini 4 Neon reviewed the design and Claude Opus 5.5 the model, both through the CLI on a copy without names. Opus called it ready after small fixes. Neon called it not ready: it found the sentence above, and it would close the stormed relay instead of setting it to 24. Claude Sonnet 5.5 then checked the numbers and the code, and found rounding slips and claims that were too strong. I fixed the errors that they found and reran everything. The reviewers did not see those last fixes. I kept 24, because a closed relay costs a player who ignores the storm more than 14 points.
 
-**The playtest copies.** Neon reviewed them on a copy without names and called them ready after its fixes. It asked for the clear and stormed chances apart, for crew help to be explained at the first crossing, and for a part 3 that tests one copy with all six players. It also showed that crew help gives a plain player no first choice. I checked each point and made the changes. Neon has not seen them.
+**The playtest copies.** Neon reviewed them on a copy without names and called them ready after its fixes. It asked for the clear and stormed chances apart, for crew help to be explained at the first crossing, and for a part 3 that tests one copy with all six players. It also showed that with crew help, a plain player in either flight of part 3 does better to train Pilot than Listener. I checked each point and made the changes. Neon has not seen them.
 
-The CLI's credits ran out before Claude Sonnet 5.5 could check the complete diff. A separate Claude Sonnet 5.6 agent did it instead, on the version with Neon's changes, and called it ready for a first playtest. It ran the engine and the virtual players, but no browser checks, and it did not repeat the results table. I fixed its six minor points.
+The CLI's credits ran out before Claude Sonnet 5.5 could check the complete diff. A separate Claude Sonnet 5.6 agent did it instead, on the version with Neon's changes, and called it ready for a first playtest. It ran the engine and the virtual players, but no browser checks, and it did not repeat the results table. I fixed its six minor points. Those fixes, and the guard that keeps the playtest tools away from the real game, were published without another Sonnet check.
+
+**The published version.** Claude Sonnet 5.6 agents then reviewed the six commits from `7c9ed02` to `58ccd66` and found 13 problems. Two were important: building a copy could overwrite the game's own files, and one report command crashed. All 13 are fixed. The agents read the code, and some ran the engine and the solvers. None ran the test suites or a browser.
+
+One more Sonnet 5.6 agent checked the fixes, with the same limits. It found no bug in them, but two weak tests and a second playtest rule that three players could not pass. I corrected these, and it checked the corrections, but not my last changes to the wording of this report. It also noted that the builder still writes into a folder that has no page. I left that. Neon and Opus have not seen the fixes.
 
 ## Before it could go in
 
-It would need a third rules version, so that every existing expedition finishes under its own rules. The save would have to keep the forecast and the relay that was hit. The final scene needs words for a relay under the storm. First come people: part 3 of [PLAYTEST.md](PLAYTEST.md).
+It would need a third rules version, so that every existing expedition finishes under its own rules. The save would have to keep the forecast and the relay that was hit, and two tabs that drew different storms would have to ask which expedition to keep. The copies already do both. The final scene needs words for a relay under the storm. First come people: part 3 of [PLAYTEST.md](PLAYTEST.md).
