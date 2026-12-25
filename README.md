@@ -74,7 +74,8 @@ The [implementation report](docs/review/IMPLEMENTATION-REPORT.md) covers the cur
 | `flight-record.js` | The guide, log entries and odds in words, shared by the page and the headset |
 | `save-slots.js` | Saves, damaged copies and decisions shared between tabs |
 | `app.js`, `vr.js` | The page and the seated cockpit |
-| `tools/balance` | Independent dice and campaign models. `node tools/balance/experiments.cjs` measures rules that the game does not have |
+| `tools/balance` | Independent dice and campaign models. `experiments.cjs` and `training.cjs` there measure rules that the game does not have |
+| `docs/review/TRAINING.md` | Why training your starting skill always wins, and a storm forecast that could change that |
 | `prototypes` | Playtest copies with an experimental rule and their own saves. The game never loads them |
 | `docs/review/PLAYTEST.md` | A comprehension test with two fixed flights. Nobody has run it yet |
 | `docs/review/HEADSET.md` | A checklist for a session on a real headset. Nobody has run it yet |
