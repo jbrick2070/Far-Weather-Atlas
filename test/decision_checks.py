@@ -13,6 +13,7 @@ NOTICE = "document.querySelector('#notice').textContent"
 
 PAGE_STATE = """() => ({title: document.querySelector('main h1')?.textContent, ready: document.readyState,
   hidden: document.hidden, footer: document.querySelector('.console-footer')?.innerText,
+  notice: document.querySelector('#notice')?.textContent, draws: window.draws,
   missing: ['FallowGame', 'SaveSlots', 'FlightRecord', 'ExpeditionMusic', 'FallowVR'].filter(name => !window[name]),
   storage: Object.fromEntries(Object.entries(localStorage).map(([key, value]) => [key, value.slice(0, 160)]))})"""
 
@@ -181,42 +182,85 @@ HOLD = """() => new Promise((held, failed) => {
 })"""
 
 
+PATIENCE = 4000  # A tab that has waited this many milliseconds for its turn gives up and rolls nothing.
+# Pressing and looking in one task leaves no time to give up in between. waited is how long the answer took.
+CHOOSE = """action => {
+  const screen = document.querySelector('#screen'), asked = performance.now();
+  new MutationObserver((_, watch) => {
+    if (screen.hasAttribute('aria-busy')) return;
+    window.waited = performance.now() - asked;
+    watch.disconnect();
+  }).observe(screen, {attributeFilter: ['aria-busy']});
+  document.querySelector(`[data-act=${action}]`).dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
+  return screen.hasAttribute('aria-busy');
+}"""
+
+
 def check_tab_race(browser):
     """R4. Two real tabs settle one rescue once, whichever reaches the journal first."""
     count_draws = """() => { window.draws = 0; Math.random = () => { window.draws++; return .95; }; }"""
     # Tabs are separate processes, so repeated rounds also cover a late localStorage copy.
     for turn in range(10):
         first, second = ("rescue-spend", "rescue-accept") if turn % 2 else ("rescue-accept", "rescue-spend")
-        with console(browser) as (_, tab):
-            seed = tab()
-            store(seed, PENDING)
-            a, b = tab(), tab()
-            for page in (a, b):
-                page.evaluate(count_draws)
-            # Hold the journal so both tabs commit to a choice against the same screen.
-            seed.evaluate(HOLD)
-            for page, action in ((a, first), (b, second)):
-                page.locator(f"[data-act={action}]").dispatch_event("click")
-                assert page.locator("#screen[aria-busy]").count() == 1, "The decision did not wait its turn"
-                # A second activation while waiting must not queue another decision.
-                page.locator(f"[data-act={action}]").dispatch_event("click")
-            assert saved(seed)["phase"] == "rescue"
-            seed.evaluate("() => { window.release = true; }")
-            settle(a), settle(b)
-            record = saved(seed)
-            spent = record["last"]["decision"] == "spend"
-            assert len(record["log"]) == 1 and record["focus"] == (1 if spent else 2), record
-            winner, loser = (a, b) if spent == (first == "rescue-spend") else (b, a)
-            notice(loser, "Your last choice was not used")
-            assert winner.evaluate("draws") == (3 if spent else 0), "The committed decision was not the one rolled"
-            assert loser.evaluate("draws") == 0, "The losing tab rolled"
-            panels = [page.locator(".result-panel").inner_text() for page in (a, b)]
-            assert panels[0] == panels[1], panels
-            assert a.locator(".save-alert").count() == b.locator(".save-alert").count() == 0
-            if turn < 2:
-                for page in (a, b):
-                    page.reload()
-                    assert page.locator(".result-panel").inner_text() == panels[0]
+        # On a busy computer a round can take longer than the tabs wait. Each turn needs one round inside the limit.
+        waits = []
+        while not waits or max(waits[-1]) >= PATIENCE:
+            assert len(waits) < 8, (turn, "the tabs never got their turn in time", waits)
+            with console(browser) as (_, tab):
+                seed = tab()
+                store(seed, PENDING)
+                a, b = tab(), tab()
+                for page, action in ((a, first), (b, second)):
+                    page.evaluate(count_draws)
+                    page.locator(f"[data-act={action}]").wait_for()
+                # Hold the journal so both tabs commit to a choice against the same screen.
+                seed.evaluate(HOLD)
+                for page, action in ((a, first), (b, second)):
+                    assert page.evaluate(CHOOSE, action), "The decision did not wait its turn"
+                    # A second activation while waiting must not queue another decision.
+                    page.locator(f"[data-act={action}]").dispatch_event("click")
+                assert saved(seed)["phase"] == "rescue"
+                seed.evaluate("() => { window.release = true; }")
+                settle(a), settle(b)
+                waits.append([round(page.evaluate("waited")) for page in (a, b)])
+                if max(waits[-1]) >= PATIENCE:
+                    continue
+                # Every tab has its own copy of the save, and a new save can reach it a moment later.
+                for page in (seed, a, b):
+                    page.wait_for_function("slot => JSON.parse(localStorage.getItem(slot)).log.length", arg=CAMPAIGN)
+                record = saved(seed)
+                spent = record["last"]["decision"] == "spend"
+                assert len(record["log"]) == 1 and record["focus"] == (1 if spent else 2), record
+                winner, loser = (a, b) if spent == (first == "rescue-spend") else (b, a)
+                assert winner.evaluate("draws") == (3 if spent else 0), "The committed decision was not the one rolled"
+                assert loser.evaluate("draws") == 0, "The losing tab rolled"
+                notice(loser, "Your last choice was not used")
+                notice(winner, "Check ")  # A queued second press would have replaced this message.
+                panels = [page.locator(".result-panel").inner_text() for page in (a, b)]
+                assert panels[0] == panels[1], panels
+                assert a.locator(".save-alert").count() == b.locator(".save-alert").count() == 0
+                if turn < 2:
+                    for page in (a, b):
+                        page.reload()
+                        assert page.locator(".result-panel").inner_text() == panels[0]
+        if len(waits) > 1:
+            print(f"Repeated round {turn} after waits of {waits[:-1]} ms")
+    with console(browser) as (_, tab):
+        seed = tab()
+        store(seed, PENDING)
+        page = tab()
+        page.evaluate(count_draws)
+        page.locator("[data-act=rescue-spend]").wait_for()
+        seed.evaluate(HOLD)
+        assert page.evaluate(CHOOSE, "rescue-spend"), "The decision did not wait its turn"
+        settle(page)
+        notice(page, "Nothing was rolled. Try again.")
+        assert page.evaluate("waited") >= PATIENCE - 1, "The tab gave up early"
+        assert page.evaluate("draws") == 0 and saved(page)["phase"] == "rescue", "A tab that gave up decided"
+        seed.evaluate("() => { window.release = true; }")
+        act(page, "rescue-spend")
+        notice(page, "Check passed")  # Had the first press still run, this one would be refused.
+        assert page.evaluate("draws") == 3 and saved(page)["last"]["decision"] == "spend"
     with console(browser) as (_, tab):
         a = tab()
         store(a, PENDING)
@@ -239,7 +283,7 @@ def check_tab_race(browser):
         a.locator(".result-panel").wait_for()
         act(a, "advance")
         assert len(saved(a)["log"]) == 2
-    print("PASS one committed rescue in 10 two-tab races, spending first and accepting first")
+    print("PASS one committed rescue in 10 two-tab races, in both orders, and no roll by a tab that gave up waiting")
 
 
 def check_without_journal(browser):
