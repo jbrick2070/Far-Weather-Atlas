@@ -11,8 +11,9 @@
 // In a playtest copy, both stop earlier, at the second crossing. The Rigger has
 // trained once, and the next training choice can open the forecast bonus.
 //
-// Paste the printed line into the browser console on the game's page. It replaces
-// the expedition saved in that browser, so use a private window.
+// serve.cjs opens these flights from links. To load one by hand, paste the printed
+// line into the browser console on the game's page. It replaces the expedition saved
+// in that browser, so use a private window.
 
 const game = require("../../game.js");
 const { sources, campaignKey } = require("../../prototypes/forecast.cjs");

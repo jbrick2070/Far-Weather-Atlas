@@ -107,10 +107,12 @@ function sources(benefit) {
   return Object.fromEntries(Object.entries(edits).map(([file, list]) => [file, replace(read(file), list, file)]));
 }
 
+// The files that the game's own server sends
+const releaseFiles = () => read("server.cjs").match(/releaseFiles = new Set\(\[([^\]]*)\]\)/)[1].match(/[^"\s,]+/g);
+
 function build(benefit, folder = path.join(__dirname, "build", "forecast-" + benefit)) {
   const changed = sources(benefit);
-  const served = read("server.cjs").match(/releaseFiles = new Set\(\[([^\]]*)\]\)/)[1].match(/[^"\s,]+/g);
-  for (const file of [...served, "server.cjs"]) {
+  for (const file of [...releaseFiles(), "server.cjs"]) {
     const target = path.join(folder, file);
     mkdirSync(path.dirname(target), { recursive: true });
     if (changed[file]) writeFileSync(target, changed[file]);
@@ -124,4 +126,4 @@ if (require.main === module) {
   const written = build(Number(benefit), folder && path.resolve(folder));
   console.log(`Wrote ${written}\nPlay it with: node "${path.join(written, "server.cjs")}" --port ${4180 + Number(benefit)}`);
 }
-module.exports = { sources, build, campaignKey: benefit => ownName(benefit) + ".campaign" };
+module.exports = { sources, build, releaseFiles, campaignKey: benefit => ownName(benefit) + ".campaign" };

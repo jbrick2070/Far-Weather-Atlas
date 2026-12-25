@@ -1,0 +1,64 @@
+"use strict";
+
+// Serves the playtest in docs/review/PLAYTEST.md. Every flight opens from a link.
+//
+//   node tools/playtest/serve.cjs [port]
+//
+// It has its own address, so the browser keeps its saves apart from the real game.
+// It is only reachable from this computer. The game itself never uses this file.
+
+const http = require("node:http");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const { sources, releaseFiles, campaignKey } = require("../../prototypes/forecast.cjs");
+const { fly } = require("./flights.cjs");
+const root = path.join(__dirname, "../..");
+const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp", ".mp3": "audio/mpeg" };
+
+const served = releaseFiles();
+const games = {
+  "part-1": { edits: {}, slot: "fallow-signal.campaign.v2" },
+  "part-2-copy-3": { edits: sources(3), slot: campaignKey(3), benefit: 3 },
+  "part-2-copy-4": { edits: sources(4), slot: campaignKey(4), benefit: 4 }
+};
+const page = body => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Playtest</title><style>body { font: 18px/1.6 system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; }</style>${body}</html>`;
+
+function menu() {
+  const links = name => ["full", "worn"].map(flight => `<a href="/${name}/${flight}">${flight}</a>`).join(" · ");
+  return page(`<h1>Playtest flights</h1><p>Open a flight before you hand over the screen. It replaces the last one.</p>
+<p>Part 1, reading a check: ${links("part-1")}</p>
+<p>Part 2, 3-point copy: ${links("part-2-copy-3")}</p>
+<p>Part 2, 4-point copy: ${links("part-2-copy-4")}</p>`);
+}
+
+function load({ slot, benefit }, flight) {
+  const run = JSON.stringify(JSON.stringify(fly(flight, benefit)));
+  return page(`<p>Loading the flight.</p><script>localStorage.setItem("${slot}", ${run}); location.replace("./");</script>`);
+}
+
+function answer(url) {
+  const [, name, file] = url.split("?", 1)[0].match(/^\/([\w-]*)\/?(.*)$/) || [];
+  if (name === "") return { type: ".html", body: menu() };
+  if (!Object.hasOwn(games, name)) return null;
+  const entry = games[name];
+  if (file === "full" || file === "worn") return { type: ".html", body: load(entry, file) };
+  const asset = file || "index.html";
+  if (!served.includes(asset)) return null;
+  return { type: path.extname(asset), body: entry.edits[asset] ?? readFileSync(path.join(root, asset)) };
+}
+
+function serve(request, response) {
+  const found = request.method === "GET" && answer(request.url);
+  if (!found) { response.writeHead(404).end("Not found."); return; }
+  const text = [".html", ".css", ".js"].includes(found.type) ? "; charset=utf-8" : "";
+  response.writeHead(200, { "Content-Type": types[found.type] + text, "Cache-Control": "no-store" }).end(found.body);
+}
+
+if (require.main === module) {
+  const port = Number(process.argv[2] ?? 4180);
+  http.createServer(serve)
+    .on("error", error => { console.error(`Could not start the playtest on port ${port}: ${error.message}`); process.exitCode = 1; })
+    .listen(port, "127.0.0.1", () => console.log(`Open the playtest at http://127.0.0.1:${port}/`));
+}
+module.exports = { serve };
