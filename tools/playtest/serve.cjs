@@ -2,7 +2,8 @@
 
 // Serves the playtest in docs/review/PLAYTEST.md. Every flight opens from a link.
 //
-//   node tools/playtest/serve.cjs [port]
+//   node tools/playtest/serve.cjs
+//   node tools/playtest/serve.cjs --port 4190
 //
 // It has its own address, so the browser keeps its saves apart from the real game.
 // It is only reachable from this computer. The game itself never uses this file.
@@ -37,9 +38,9 @@ function load({ slot, benefit }, flight) {
   return page(`<p>Loading the flight.</p><script>localStorage.setItem("${slot}", ${run}); location.replace("./");</script>`);
 }
 
-function answer(url) {
-  const [, name, file] = url.split("?", 1)[0].match(/^\/([\w-]*)\/?(.*)$/) || [];
-  if (name === "") return { type: ".html", body: menu() };
+function answer(address) {
+  if (address === "/") return { type: ".html", body: menu() };
+  const [, name, file] = address.match(/^\/([\w-]+)\/(.*)$/) || [];
   if (!Object.hasOwn(games, name)) return null;
   const entry = games[name];
   if (file === "full" || file === "worn") return { type: ".html", body: load(entry, file) };
@@ -49,16 +50,25 @@ function answer(url) {
 }
 
 function serve(request, response) {
-  const found = request.method === "GET" && answer(request.url);
+  const address = request.url.split("?", 1)[0];
+  // Without the slash, the page would look for its files one level too high.
+  if (Object.hasOwn(games, address.slice(1))) { response.writeHead(302, { Location: address + "/" }).end(); return; }
+  const found = request.method === "GET" && answer(address);
   if (!found) { response.writeHead(404).end("Not found."); return; }
   const text = [".html", ".css", ".js"].includes(found.type) ? "; charset=utf-8" : "";
   response.writeHead(200, { "Content-Type": types[found.type] + text, "Cache-Control": "no-store" }).end(found.body);
 }
 
-if (require.main === module) {
-  const port = Number(process.argv[2] ?? 4180);
+function start(options) {
+  const [, given] = options.join(" ").match(/^--port[ =](\d{1,5})$/) || [], port = Number(given ?? 4180);
+  if ((options.length && !given) || port < 1 || port > 65535) throw new Error("Usage: node tools/playtest/serve.cjs --port 4180");
   http.createServer(serve)
     .on("error", error => { console.error(`Could not start the playtest on port ${port}: ${error.message}`); process.exitCode = 1; })
     .listen(port, "127.0.0.1", () => console.log(`Open the playtest at http://127.0.0.1:${port}/`));
+}
+
+if (require.main === module) {
+  try { start(process.argv.slice(2)); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
 }
 module.exports = { serve };

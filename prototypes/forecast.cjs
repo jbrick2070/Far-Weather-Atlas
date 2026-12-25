@@ -98,7 +98,7 @@ function sources(benefit) {
     const options = game.specialties.map(`]
     ],
     "index.html": [
-      ["<body>", `<body>\n  <p class="playtest">Playtest copy. The Paper Forecast is worth ${benefit}. Your real expedition is saved elsewhere.</p>`]
+      ["<body>", `<body>\n  <p class="playtest">Playtest copy. Your real expedition is saved elsewhere.</p>`]
     ],
     "styles.css": [
       [".save-alert { margin-bottom", ".playtest { margin: 0; padding: 6px 16px; background: #ffa56b; color: #101313; text-align: center; font-size: 13px; }\n.save-alert { margin-bottom"]

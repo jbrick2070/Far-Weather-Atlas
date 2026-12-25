@@ -30,13 +30,15 @@ Both flights stop at the same missed roll, 7 against 12 with two Focus. In `full
 
 Ask for each flight, before the player chooses:
 
-1. What happens if you accept this miss?
-2. What does spending one Focus do, and how likely is it to work?
+1. What can you do now, and what would each option cost you?
+2. How likely is it to work?
 3. What will you do, and why?
 
 Let the player finish the `full` flight. At the Last Window, ask why the Rigger's target is 16 when the others show 17. Skip that question on `worn`, which often ends early.
 
-| | full: accept | worn: accept | Focus cost | Chance | Target 16 | Where they looked |
+Score the Focus cost and the chance on the first flight only. They are the same on the second, so a player can answer from memory.
+
+| | full: accept | worn: accept | Focus cost, first flight | Chance, first flight | Target 16 | Where they looked |
 | --- | --- | --- | --- | --- | --- | --- |
 | Correct answer | Lose 1 supply, keep Focus | The expedition ends | 1 charge, spent either way | 33% | The ferry's sketch | |
 | Player 1 | | | | | | |
@@ -50,11 +52,11 @@ Let the player finish the `full` flight. At the Last Window, ask why the Rigger'
 
 ## Part 2 · Does a forecast bonus change training?
 
-Only after Part 1. The 3-point and 4-point copies have one extra rule each. A bar at the top of the page says so.
+Only after Part 1. The 3-point and 4-point copies have one extra rule each. A bar at the top of the page says that it is a playtest copy, but not what is different.
 
 Both flights stop at the second crossing. A Rigger has trained Rigger once and holds the ferry's sketch, with two Focus. The skiffs differ: six hull and six supplies in `full`, two hull and one supply in `worn`. Nothing else that matters to the choice is different.
 
-At the crossing, ask which skill the player will train and why. Then let them finish the flight.
+Before the first flight, say: "There is no right answer, and choosing the same thing twice is fine." At each crossing, ask only what the player will train and why. Then let them finish the flight.
 
 | | Copy | First flight | Training in full | Reason | Training in worn | Reason |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -65,8 +67,10 @@ At the crossing, ask which skill the player will train and why. Then let them fi
 | Player 5 | 4 | worn | | | | |
 | Player 6 | 3 | full | | | | |
 
+**Pass, decided before anyone plays:** judge each copy on its own. At least two of its three players train differently in the two skiffs, and give the hull or the supplies as their reason. A different choice for any other reason does not count.
+
 If players train the same way in both skiffs, the rule has not made the state of the flight matter. The model already predicts this for best play. Six players can show misunderstanding, not balance.
 
 ## What to do with the result
 
-Keep the current rules unless players make different training choices for reasons they can state. Adopting the rule would need its own permanent rules version. Existing expeditions would finish under the rules they started with.
+Keep the current rules unless a copy passes Part 2. If both do, take the 3-point copy, which changes less. Adopting the rule would need its own permanent rules version. Existing expeditions would finish under the rules they started with.

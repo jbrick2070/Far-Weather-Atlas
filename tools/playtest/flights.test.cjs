@@ -4,11 +4,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const { readFileSync } = require("node:fs");
-const { execFileSync } = require("node:child_process");
+const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
 const game = require("../../game.js");
 const record = require("../../flight-record.js");
 const { fly, copyRules } = require("./flights.cjs");
 const { serve } = require("./serve.cjs");
+const { sources, releaseFiles } = require("../../prototypes/forecast.cjs");
 
 test("the comprehension flights share one missed roll and differ only in what a miss costs", () => {
   const full = fly("full"), worn = fly("worn");
@@ -74,11 +76,24 @@ test("the playtest server opens every flight and serves the game unchanged", asy
     assert.deepEqual(JSON.parse(Object.values(stored)[0]), fly(name, benefit), link);
   }
 
-  const shipped = file => readFileSync(require.resolve("../../" + file), "utf8");
-  assert.equal((await get("/part-1/?v=1")).text, shipped("index.html"));
-  assert.equal((await get("/part-1/game.js")).text, shipped("game.js"));
-  assert.match((await get("/part-2-copy-3/")).text, /Playtest copy\. The Paper Forecast is worth 3\./);
-  for (const path of ["/part-1/server.cjs", "/part-1/../package.json", "/part-3/", "/part-1/full/x", "/constructor/"]) {
-    assert.equal((await get(path)).status, 404, path);
+  // Unlike fetch, this sends the path exactly as written.
+  const raw = path => new Promise((resolve, reject) => http.get({ port: server.address().port, host: "127.0.0.1", path }, response => {
+    const parts = [];
+    response.on("data", part => parts.push(part)).on("end", () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(parts) }));
+  }).on("error", reject));
+  for (const file of releaseFiles()) {
+    const { status, body } = await raw(`/part-1/${file}?v=1`);
+    assert.ok(status === 200 && body.equals(readFileSync(path.join(__dirname, "../..", file))), file);
+  }
+  for (const benefit of [3, 4]) for (const [file, text] of Object.entries(sources(benefit))) {
+    assert.equal((await get(`/part-2-copy-${benefit}/${file}`)).text, text, file);
+  }
+  assert.deepEqual([(await raw("/part-1")).status, (await raw("/part-1")).headers.location], [302, "/part-1/"]);
+  for (const path of ["/part-1/server.cjs", "/part-1/../package.json", "/part-1/%2e%2e/package.json", "/part-3/", "/part-1/full/x", "/constructor/", "/.git/config"]) {
+    assert.equal((await raw(path)).status, 404, path);
+  }
+  for (const options of [["4190"], ["--port", "x"], ["--port", "70000"]]) {
+    const { status, stderr } = spawnSync(process.execPath, [require.resolve("./serve.cjs"), ...options], { encoding: "utf8", timeout: 10000 });
+    assert.deepEqual([status, stderr.trim()], [1, "Usage: node tools/playtest/serve.cjs --port 4180"]);
   }
 });
