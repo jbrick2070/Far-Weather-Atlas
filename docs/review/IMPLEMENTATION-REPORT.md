@@ -1,6 +1,6 @@
 # Remediation and gameplay report
 
-**24 December 2026 · Base `4980e98` · Branch `main` · Published at `3884409`**
+**24 December 2026 · Base `4980e98` · Branch `main` · First published at `3884409`**
 
 Every ticket in the [repair](REPAIRS.md) and [feature](FEATURES.md) sprints is implemented and tested on this computer. Existing expeditions keep their rules, dice and results. A headset session and a playtest are still open, and neither can be replaced by the checks below.
 
@@ -10,11 +10,11 @@ Every ticket in the [repair](REPAIRS.md) and [feature](FEATURES.md) sprints is i
 
 | Question | Answer |
 | --- | --- |
-| Do the automated checks pass on a clean export? | Yes, all of them at `98d228f`. One browser check failed in two earlier full runs and the cause is not known. See [tests](#tests-run) |
+| Do the automated checks pass on a clean export? | Yes, all of them at `b9ffbe2`, the commit of the pinch fix. One browser check failed in two earlier full runs and the cause is not known. See [tests](#tests-run) |
 | Can an old save change meaning? | No case found. In 78,989 states played by three earlier engines, every die, number, phase and next step matches ([one-off run](#one-off-measurements)). Some log sentences differ, all of them the R7 corrections |
 | Has it run on a physical headset? | **No.** All XR checks use a simulator and software WebGL. The checklist is ready in [HEADSET.md](HEADSET.md) |
 | Have people playtested it? | **No.** The script is ready in [PLAYTEST.md](PLAYTEST.md) |
-| Is it published? | Yes, on [GitHub Pages](https://jbrick2070.github.io/Far-Weather-Atlas/) since 24 December 2026, before any headset session or playtest. It replaced `ecc6675`. There is no GitHub release |
+| Is it published? | Yes, on [GitHub Pages](https://jbrick2070.github.io/Far-Weather-Atlas/) since 24 December 2026, before any headset session or playtest. It replaced `ecc6675`. The pinch fix followed on the same day. There is no GitHub release |
 
 It is ready for a headset session and a playtest. No known defect blocks the page on a desktop or a phone-sized screen.
 
@@ -24,7 +24,7 @@ It is ready for a headset session and a playtest. No known defect blocks the pag
 | --- | --- | --- | --- |
 | R1 · Second click | Done | The second press of a double click or double tap cannot activate a command that the first one revealed. A held key activates once. Keyboard and deliberate presses elsewhere always count | `double-click`, `held-key`, `controller-repeat` |
 | R2 · Gaze after a reset | Done | After recentering, tracking loss, a hidden session or a lost controller, the player must look away before a dwell can start | `gaze-reset` |
-| R2b · Native gaze sources | Done in simulation | A gaze source without native select gets the dwell. One with native select uses its own. A controller wins when both exist. Once a hand or a pinch has been seen, gaze stays off | `gaze-sources`, `pinch` |
+| R2b · Native gaze sources | Done in simulation | A gaze source without native select gets the dwell. One with native select uses its own. A controller wins when both exist. Once a hand or a pinch has been seen, holding a gaze no longer selects | `gaze-sources`, `pinch` |
 | R2c · Targets and overlays | Done in simulation | Each control has its own dwell. The cockpit keeps drawing under a system menu and accepts no input there | `gaze-targets` |
 | R3 · Slot damage | Done | Each rules version has its own slot state. Damage to one never blocks or rewrites the other. The player chooses when copies disagree | `damaged-slots`, `blocked-storage`, `headset-save`, `save-slots.test.cjs` |
 | R4 · Two tabs | Done for tabs with IndexedDB | One commit per decision. The losing tab shows the committed result and draws no dice | `tab-race`, `without-journal`, `save-slots.test.cjs` |
@@ -122,10 +122,10 @@ Each reviewer ran read-only through Antigravity CLI on an exported copy with the
 | Gemini Neon XHigh (`gemini-4-neon-xhigh`) | Gameplay, balance, text | Ready after fixes | 7. Six accepted, one accepted in part |
 | Claude Opus 5.5 High (`claude-opus-5-5-high`) | Architecture, correctness | Ready after fixes | 5 and two questions. All accepted, one in part |
 | Claude Opus 5.5 High, three more passes | `save-slots.js` after each change | Ready after fixes | 5, 3 and 1. Seven fixed. Two are known limits |
-| Claude Opus 5.5 High, two passes after publication | The playtest, both checklists and the pinch fix | Ready after fixes | 7 and 4. Ten accepted, one rejected |
+| Claude Opus 5.5 High, three passes after publication | The playtest, both checklists and the pinch fix | Ready after fixes | 7, 4 and 1. Eleven accepted, one rejected |
 | Claude Sonnet 5.5 High (`claude-sonnet-5-5-high`) | The complete diff in two halves | Ready after fixes | 11 and seven questions. Ten accepted, one in part. Two questions led to fixes |
 | Claude Sonnet 5.5 High, three more passes | Every change since, up to `ae5ed20` | Ready after fixes | 4, 5 and 2. Eight accepted, one rejected, two needed no change |
-| Claude Sonnet 5.5 High, two passes after publication | Everything since `8503b2a` | Ready after fixes | 6 and 4. Nine accepted, one in part |
+| Claude Sonnet 5.5 High, three passes after publication | Everything since `8503b2a` | Ready after fixes | 6, 4 and 1. Ten accepted, one in part |
 
 Accepted and fixed:
 
@@ -148,13 +148,13 @@ Rejected:
 
 ## Tests run
 
-On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. No game file changed after it. The clean-export run was repeated with the same result at `67263ba`, and at `9736655` with the playtest server and its one extra unit test.
+On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `b9ffbe2`. No game file changed after it. The three balance tools ran at `98d228f` or earlier, and neither they nor the engine have changed since.
 
 | Command | Result |
 | --- | --- |
-| `npm test` | 101 of 101 pass |
-| `python test/vr-browser.py --browser "C:\Program Files\Google\Chrome\Application\chrome.exe"` | 32 of 32 groups pass |
-| `npm run test:release` on a clean export | Unit tests, release checks and 32 of 32 browser groups pass. All 43 release files agree and download intact. A simulated VR campaign finishes after the server stops |
+| `npm test` | 102 of 102 pass |
+| `python test/vr-browser.py --browser "C:\Program Files\Google\Chrome\Application\chrome.exe"` | 33 of 33 groups pass, as part of the release test |
+| `npm run test:release` on a clean export | Unit tests, release checks and 33 of 33 browser groups pass. All 43 release files agree and download intact. A simulated VR campaign finishes after the server stops |
 | `node tools/balance/baseline-model.cjs` | Same output as at `4980e98`, byte for byte |
 | `node tools/balance/candidate-model.cjs`, with and without `--ferry 17` | Same output as at `4980e98`, byte for byte |
 | `node tools/balance/experiments.cjs` | Pass at `ac9f506`. The engine and tools have not changed since |
@@ -162,7 +162,7 @@ On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. N
 
 At `4980e98`, 27 unit tests and 12 browser groups passed.
 
-**An unexplained failure.** The `audio` check failed in two of the nine full release runs, at `5eb2f9b` and `e0b74ad`. In the second one, a page that reloaded straight after the test had written a save did not show that expedition. It passed in 177 repeats at `ae5ed20` and in every run since. The test writes to `localStorage` directly, without the journal. The game's own decisions are also in the journal, and a visit now starts from there. If the check fails again, it prints the page, its storage and any file that did not load.
+**An unexplained failure.** The `audio` check failed in two of the eleven full release runs, at `5eb2f9b` and `e0b74ad`. In the second one, a page that reloaded straight after the test had written a save did not show that expedition. It passed in 177 repeats at `ae5ed20` and in every run since. The test writes to `localStorage` directly, without the journal. The game's own decisions are also in the journal, and a visit now starts from there. If the check fails again, it prints the page, its storage and any file that did not load.
 
 A third release run, at `439aeec`, failed because a check rolled real dice. All page checks now use fixed dice.
 
@@ -179,7 +179,7 @@ These ran once from scripts that are not in the repository. No committed test re
 ## Known limits
 
 - **Hardware.** No headset, eye tracking, controller comfort, frame rate, screen reader or phone was used. A native gaze source and the picture under a real system menu need a device.
-- **Pinch headsets.** Some headsets show the browser a pointer only while the player pinches. The first published version switched to gaze between pinches and chose a key that the player faced for 1.6 seconds. Now the first pinch or tracked hand turns gaze off until the page reloads. The WebXR specification lists such a pointer only during the pinch. The change is tested in the simulator only. Before the first pinch, such a headset can look the same as one without any input, so gaze can still choose. A pinch that starts and ends between two frames does nothing.
+- **Pinch headsets.** Some headsets show the browser a pointer only while the player pinches. The first published version switched to gaze between pinches and chose a key that the player faced for 1.6 seconds. Now, after the first pinch or tracked hand, holding a gaze no longer selects until the page reloads. The WebXR specification lists such a pointer only during the pinch. The change is tested in the simulator only. Before the first pinch, such a headset can look the same as one without any input, so gaze can still choose. A pinch that starts and ends between two frames does nothing. A hand is recognized by its WebXR profile name, which no headset has confirmed.
 - **People.** No playtest. The win rates assume perfect decisions.
 - **Two tabs.** An older build does not use the journal, and neither does a browser without IndexedDB. Such tabs can still settle one check twice. The game keeps this tab's copy and asks which to keep. Two records with the same specialty whose first check used different dice look like a new expedition, and the newer one is shown. When tabs decide within milliseconds of each other, one can briefly show the older record. Its next choice is refused, and it then shows the right one. For five seconds after a commit, a restart in an older build that writes the same bytes as the record before it is undone. If the clock was set back since that commit, the five seconds start when a tab opens. A tab that missed a restart asks which run to keep if the new expedition has the same specialty and rolled the same first check.
 - **A tab that closes at the wrong moment.** Only the tab that made a commit puts it back if an older write lands on top. If two tabs decide within milliseconds, their writes change places, and the later tab closes at once, the older record stays. Another tab still corrects it if it decides within five seconds. After that, the later decision is lost. The same applies to a tab that opens in the moment after the clock is moved forward.
