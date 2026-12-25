@@ -424,6 +424,92 @@ test("an older record beside the newest number cannot undo a commit", async () =
   }
 });
 
+// A repeatable random schedule. Every process has its own copy of storage. Writes
+// from one process arrive elsewhere in order, and writes from two can change
+// places. None is more than `lag` commits late.
+async function busyTabs(seed, lag) {
+  const random = () => {
+    seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 2 ** 32;
+  };
+  const pick = list => list[Math.floor(random() * list.length)];
+  const visit = commitQueue(), views = [];
+  let commits = 0, launches = 0, last = null;
+  function openTab() {
+    const view = { copy: new Map(views[0]?.copy), queues: new Map() };
+    const store = (key, raw) => {
+      view.copy.set(key, raw);
+      for (const other of views) if (other !== view) {
+        if (!other.queues.has(view)) other.queues.set(view, []);
+        other.queues.get(view).push({ key, raw, commits });
+      }
+    };
+    view.saves = open({ storage: () => ({ getItem: key => view.copy.get(key) ?? null, setItem: store }),
+      restore: game.restore, visit });
+    views.push(view);
+    return view;
+  }
+  const receive = (view, queue) => { const { key, raw } = queue.shift(); view.copy.set(key, raw); };
+  function deliver(view, count) {
+    while (count-- > 0) {
+      const waiting = [...view.queues.values()].filter(queue => queue.length);
+      if (!waiting.length) return;
+      receive(view, pick(waiting));
+      if (random() < .7) view.saves.refresh();
+    }
+  }
+  function overdue() {
+    for (const view of views) for (const queue of view.queues.values())
+      while (queue.length && commits - queue[0].commits >= lag) receive(view, queue);
+  }
+  const skill = () => pick(["pilot", "rigger"]), dice = () => pick([.05, .5, .95]);
+  // Equal first rolls would make two expeditions look like one that forked.
+  const firstDice = () => { let n = ++launches; return () => { const side = n % 6; n = Math.floor(n / 6); return (side + .5) / 6; }; };
+  function decide(run) {
+    if (!run || random() < .12 || run.phase === "won" || run.phase === "lost") return () => started(skill());
+    if (run.phase === "encounter") return seen => game.roll(seen, skill(), seen.log.length ? dice : firstDice());
+    if (run.phase === "rescue") return seen => game.rescue(seen, random() < .5 && seen.focus > 0, dice);
+    return seen => seen.phase === "upgrade" ? game.upgrade(seen, skill()) : game.advance(seen);
+  }
+  openTab(); // The device itself, which any later tab starts from
+  const tabs = [openTab(), openTab(), openTab()];
+  for (let step = 0; step < 60; step++) {
+    const turns = Array.from({ length: 1 + Math.floor(random() * 3) }, () => {
+      const { saves } = pick(tabs);
+      if (random() < .5) saves.refresh();
+      const next = decide(saves.run);
+      const turn = saves.change(saves.run, seen => {
+        overdue();
+        assert.deepEqual(seen, last, `Step ${step} built on an old run`);
+        commits++;
+        return last = next(seen);
+      });
+      if (random() < .4) deliver(pick(views), 1 + Math.floor(random() * 4));
+      return turn;
+    });
+    await Promise.all(turns);
+    for (const view of views) deliver(view, Math.floor(random() * 5));
+    for (const { saves } of tabs) assert.equal(saves.status().kind, "saved", `Step ${step}`);
+    if (random() < .06) {
+      const closed = tabs.shift();
+      views.splice(views.indexOf(closed), 1);
+      tabs.push(openTab());
+    }
+  }
+  return commits;
+}
+
+test("three busy tabs with late and reordered storage build every commit on the last one", async () => {
+  let commits = 0;
+  for (const lag of [1, 2, 4, 7]) for (let seed = 1; seed <= 12; seed++) {
+    try { commits += await busyTabs(seed, lag); }
+    catch (error) { error.message = `Seed ${seed}, lag ${lag}: ${error.message}`; throw error; }
+  }
+  assert.ok(commits > 1500, `Only ${commits} commits`);
+});
+
 test("a record that an older build writes later is never mistaken for an old commit", async t => {
   const box = device(), visit = commitQueue();
   const a = tab(box, visit);
