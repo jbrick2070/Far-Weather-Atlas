@@ -1,6 +1,6 @@
 # Remediation and gameplay report
 
-**24 December 2026 · Base `4980e98` · Branch `main` · Not published**
+**24 December 2026 · Base `4980e98` · Branch `main` · Published at `3884409`**
 
 Every ticket in the [repair](REPAIRS.md) and [feature](FEATURES.md) sprints is implemented and tested on this computer. Existing expeditions keep their rules, dice and results. A headset session and a playtest are still open, and neither can be replaced by the checks below.
 
@@ -14,7 +14,7 @@ Every ticket in the [repair](REPAIRS.md) and [feature](FEATURES.md) sprints is i
 | Can an old save change meaning? | No case found. In 78,989 states played by three earlier engines, every die, number, phase and next step matches ([one-off run](#one-off-measurements)). Some log sentences differ, all of them the R7 corrections |
 | Has it run on a physical headset? | **No.** All XR checks use a simulator and software WebGL |
 | Have people playtested it? | **No.** The script is ready in [PLAYTEST.md](PLAYTEST.md) |
-| Is it published? | No. Nothing was pushed or deployed |
+| Is it published? | Yes, on [GitHub Pages](https://jbrick2070.github.io/Far-Weather-Atlas/) since 24 December 2026, before any headset session or playtest. It replaced `ecc6675`. There is no GitHub release |
 
 It is ready for a headset session and a playtest. No known defect blocks the page on a desktop or a phone-sized screen.
 
@@ -186,7 +186,7 @@ These ran once from scripts that are not in the repository. No committed test re
 
 ## Commits
 
-`main` is the only branch, with no stashes or extra worktrees. Nothing was pushed, and `main` is 50 commits ahead of `origin/main`. Three of those are older than this work. The two commits that complete this report follow the list.
+`main` is the only branch, with no stashes or extra worktrees. All of it was pushed to GitHub on 24 December 2026, together with three older commits. Three commits that only change this report follow the list.
 
 | Commit | Change |
 | --- | --- |
