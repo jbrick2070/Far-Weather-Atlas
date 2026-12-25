@@ -76,7 +76,8 @@ function fly(name, benefit) {
 
 if (require.main === module) {
   const [name, given] = process.argv.slice(2), copy = Object.hasOwn(storm.kinds, given) ? given : Number(given);
-  if (!Object.hasOwn(maker(copy) === storm ? storms : flights, name))
+  // A mistyped copy must never fall back to the real game's save.
+  if ((given !== undefined && ![3, 4, ...Object.keys(storm.kinds)].includes(copy)) || !Object.hasOwn(maker(copy) === storm ? storms : flights, name))
     throw new Error("Usage: node tools/playtest/flights.cjs full|worn [3|4], or own|clear storm|storm-crew");
   const slot = copy ? maker(copy).campaignKey(copy) : "fallow-signal.campaign.v2";
   console.log(`localStorage.setItem("${slot}", ${JSON.stringify(JSON.stringify(fly(name, copy)))}); location.reload();`);

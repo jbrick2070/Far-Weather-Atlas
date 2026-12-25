@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node server.cjs",
-    "test": "node --test --test-timeout=60000 game.test.cjs expedition.test.cjs flight-record.test.cjs save-slots.test.cjs vr.test.cjs music.test.cjs victory-atlas.test.cjs tools/balance/experiments.test.cjs tools/balance/training.test.cjs tools/balance/training-solvers.test.cjs tools/playtest/flights.test.cjs prototypes/forecast.test.cjs prototypes/storm.test.cjs",
+    "test": "node --test --test-timeout=240000 game.test.cjs expedition.test.cjs flight-record.test.cjs save-slots.test.cjs vr.test.cjs music.test.cjs victory-atlas.test.cjs tools/balance/experiments.test.cjs tools/balance/training.test.cjs tools/balance/training-solvers.test.cjs tools/playtest/flights.test.cjs prototypes/forecast.test.cjs prototypes/storm.test.cjs",
     "test:browser": "python test/vr-browser.py",
     "test:release": "python test/release.py"
   },

@@ -2,10 +2,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
 const shipping = require("../game.js");
 const { solve, rules } = require("../tools/balance/training.cjs");
 const { load, exact, fly, finalChance, lessons, dice } = require("../tools/playtest/virtual.cjs");
 const { kinds, sources } = require("./storm.cjs");
+const { write } = require("./copy.cjs");
 const skills = ["pilot", "rigger", "listener"];
 const rule = name => rules.find(entry => entry[0] === name)[1];
 const measured = { storm: rule("Storm forecast 60 / 40 / clear"), "storm-crew": rule("50 / 30 / 20 with crew help, final target 18") };
@@ -117,6 +119,11 @@ for (const kind of Object.keys(kinds)) {
       assert.doesNotMatch(content, /restore: game\.restore,\s*visit|"fallow-signal\.sound|"far-weather-atlas\.music|indexedDB\)/, file);
   });
 }
+
+test("the builder never writes over the game", () => {
+  // No changed files here, so a missing guard could not damage anything.
+  for (const folder of ["..", "../prototypes/.."]) assert.throws(() => write({}, path.join(__dirname, folder)), /own folder/);
+});
 
 test("the builder refuses any other copy", () => {
   for (const kind of ["calm", "constructor", undefined]) assert.throws(() => sources(kind), RangeError);

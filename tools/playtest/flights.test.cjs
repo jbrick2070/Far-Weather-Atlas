@@ -82,6 +82,14 @@ test("the printed line loads the flight and nothing else", () => {
   }
 });
 
+test("a mistyped copy never loads into the real game's save", () => {
+  for (const options of [["full", "strom"], ["worn", "storm-crw"], ["full", "0"], ["full", ""], ["own", "3"], ["full", "storm"], ["own"]]) {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [require.resolve("./flights.cjs"), ...options], { encoding: "utf8" });
+    assert.deepEqual([status, stdout], [1, ""], options.join(" "));
+    assert.match(stderr, /Usage: /);
+  }
+});
+
 test("the playtest server opens every flight and serves the game unchanged", async t => {
   const server = http.createServer(serve);
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));

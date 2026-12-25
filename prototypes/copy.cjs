@@ -5,7 +5,7 @@
 // has its own rules version, save slot, commit journal and sound settings, so it
 // can neither read nor write a real expedition.
 
-const { cpSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = file => readFileSync(path.join(root, file), "utf8").replaceAll("\r\n", "\n");
@@ -58,6 +58,8 @@ function edit(version, own, rules) {
 const releaseFiles = () => read("server.cjs").match(/releaseFiles = new Set\(\[([^\]]*)\]\)/)[1].match(/[^"\s,]+/g);
 
 function write(changed, folder) {
+  if (existsSync(folder) && realpathSync.native(folder) === realpathSync.native(root))
+    throw new Error("That is the game's own folder. A playtest copy would overwrite the game.");
   for (const file of [...releaseFiles(), "server.cjs"]) {
     const target = path.join(folder, file);
     mkdirSync(path.dirname(target), { recursive: true });
