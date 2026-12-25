@@ -112,7 +112,7 @@ test("a local victory plays once across the result and debrief while restored wi
 });
 
 test("a track plays only after a gesture, with music on, during its sector and in view", async () => {
-  let now = 0, tick = null;
+  let now = 5000, tick = null;
   const clock = { performance: { now: () => now }, setInterval: work => (tick = work), clearInterval: () => { tick = null; } };
   const { score, media, played, document } = player({ clock });
   const [first, second] = media;
