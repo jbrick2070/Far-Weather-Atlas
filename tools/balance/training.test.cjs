@@ -33,6 +33,25 @@ test("the forecast passes every mark except the one about rules of thumb", () =>
   assert.deepEqual(passed(forecast), [true, true, true, true, true, false]);
 });
 
+test("an approach that a rule bars counts the same as one that cannot pass", () => {
+  const reader = find("Whoever reads the Paper Forecast cannot send. A pass takes 3 off, a miss adds 3");
+  const hopeless = { next: reader.next, shift: (x, skill) => reader.shift(x) + (reader.barred(x, 8, skill) ? 99 : 0) };
+  for (const start of [0, 1, 2]) for (const skill of [0, 1, 2]) {
+    const forced = rule => solve(start, rule, { force: [8, skill] }).value;
+    assert.ok(forced(reader) > .5);
+    near(forced(reader), forced(hopeless), `${roles[start]} start, ${roles[skill]} sends`);
+  }
+});
+
+test("good play in the older solver sees the storm before it trains", () => {
+  const older = solver("rigger", { rule: forecast, training: "specialize" }), seen = older.goodPlay();
+  for (const [sector, storms] of [[0, 6], [1, 3]]) {
+    const here = seen.filter(({ run }) => run.sector === sector);
+    near(here.reduce((sum, { weight, choices }) => sum + weight * Math.max(...choices.map(item => item.value)), 0), older.value(), `crossing ${sector + 1}`);
+    for (const list of [here, older.reachable().filter(({ run }) => run.sector === sector)]) assert.equal(new Set(list.map(({ run }) => run.x)).size, storms);
+  }
+});
+
 // The table in docs/review/TRAINING.md, for a Pilot that the ferry has helped to the mast.
 test("the first crossing asks a Pilot for different training in different storms", () => {
   const seen = solve(0, forecast).crossings().filter(({ run }) => run.turn === 3 && run.aid === 1);

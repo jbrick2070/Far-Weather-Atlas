@@ -29,8 +29,8 @@ function passChance(count, target) {
 const rescues = Array.from({ length: 40 }, (_, shortfall) => game.rescueChance(shortfall));
 
 // engine and version let the same solver check a prototype of these rules. rule takes
-// one from training.cjs and checks its win rate, for value() only. A prototype that
-// draws something at a crossing lists it in arrivals and adds it to the key in detail.
+// one from training.cjs. A prototype that draws something at a crossing lists it in
+// arrivals and adds it to the key in detail.
 function solver(role, { forecast = 0, training = "any", repairs = false, rule = {}, engine = game, version = 2, detail = () => "",
   arrivals = run => rule.reveal ? rule.reveal(3 * run.sector + 3, run.x).map(([chance, x]) => [chance, { ...run, x }]) : [[1, run]] } = {}) {
   const start = { ...engine.create(role, version), x: 0 };
@@ -126,9 +126,11 @@ function solver(role, { forecast = 0, training = "any", repairs = false, rule = 
       for (const { run, weight } of current.values()) {
         if (run.phase === "won" || run.phase === "lost") continue;
         if (run.phase === "upgrade") {
-          const state = { ...crossing(run), weight };
-          found.push(state);
-          spread(state.choices, weight, (item, share) => add(item.next, share));
+          for (const [chance, seen] of arrivals(run)) {
+            const state = { ...crossing(seen), weight: weight * chance };
+            found.push(state);
+            spread(state.choices, state.weight, (item, share) => add(item.next, share));
+          }
         } else spread(options(run), weight, (item, share) => item.next.forEach(next => add(next.run, share * next.weight)));
       }
       current = following;
@@ -136,7 +138,7 @@ function solver(role, { forecast = 0, training = "any", repairs = false, rule = 
     return found;
   }
 
-  return { value: () => value(start), goodPlay, reachable: () => (value(start), reachable.map(crossing)) };
+  return { value: () => value(start), goodPlay, reachable: () => (value(start), reachable.flatMap(run => arrivals(run).map(([, seen]) => crossing(seen)))) };
 }
 
 const points = value => (100 * value).toFixed(2);

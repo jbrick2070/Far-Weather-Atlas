@@ -49,7 +49,8 @@ const finalTarget = (rule, run, skill) =>
   targetFor(scenes[last], choices[last][skill], aids[run.aid], rule.finale ?? 17, rule.ferry ?? 1) + (rule.shift ? rule.shift(run.x, skill, run) : 0);
 
 // training is "any", a plan of two skills, or a function that names one skill.
-// force is a turn and the only skill allowed there.
+// force is a turn and the only skill allowed there. If the rule bars that skill, the
+// flight is lost, so good play keeps the skill free.
 // A plain player takes the approach with the best chance on the screen and spends
 // Focus on an even chance or better, or when nothing is left to lose.
 function solve(start, rule, { training = "any", plain = false, force } = {}) {
@@ -105,7 +106,7 @@ function solve(start, rule, { training = "any", plain = false, force } = {}) {
     if (typeof run === "number") return run;
     if (run.crossing) return shown(run).reduce((sum, [chance, seen]) => sum + chance * Math.max(...lessons(seen).map(item => item.value)), 0);
     const key = keyOf(run);
-    if (!values.has(key)) values.set(key, taken(options(run))[0].value);
+    if (!values.has(key)) values.set(key, taken(options(run))[0]?.value ?? 0);
     return values.get(key);
   }
 
