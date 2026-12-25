@@ -77,3 +77,4 @@ The [implementation report](docs/review/IMPLEMENTATION-REPORT.md) covers the cur
 | `tools/balance` | Independent dice and campaign models. `node tools/balance/experiments.cjs` measures rules that the game does not have |
 | `prototypes` | Playtest copies with an experimental rule and their own saves. The game never loads them |
 | `docs/review/PLAYTEST.md` | A comprehension test with two fixed flights. Nobody has run it yet |
+| `docs/review/HEADSET.md` | A checklist for a session on a real headset. Nobody has run it yet |

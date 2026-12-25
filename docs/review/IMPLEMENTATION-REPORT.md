@@ -12,7 +12,7 @@ Every ticket in the [repair](REPAIRS.md) and [feature](FEATURES.md) sprints is i
 | --- | --- |
 | Do the automated checks pass on a clean export? | Yes, all of them at `98d228f`. One browser check failed in two earlier full runs and the cause is not known. See [tests](#tests-run) |
 | Can an old save change meaning? | No case found. In 78,989 states played by three earlier engines, every die, number, phase and next step matches ([one-off run](#one-off-measurements)). Some log sentences differ, all of them the R7 corrections |
-| Has it run on a physical headset? | **No.** All XR checks use a simulator and software WebGL |
+| Has it run on a physical headset? | **No.** All XR checks use a simulator and software WebGL. The checklist is ready in [HEADSET.md](HEADSET.md) |
 | Have people playtested it? | **No.** The script is ready in [PLAYTEST.md](PLAYTEST.md) |
 | Is it published? | Yes, on [GitHub Pages](https://jbrick2070.github.io/Far-Weather-Atlas/) since 24 December 2026, before any headset session or playtest. It replaced `ecc6675`. There is no GitHub release |
 
@@ -144,7 +144,7 @@ Rejected:
 
 ## Tests run
 
-On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. Only this report changed after it. The clean-export run was repeated with the same result at `67263ba`.
+On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. No game file changed after it. The clean-export run was repeated with the same result at `67263ba`.
 
 | Command | Result |
 | --- | --- |
@@ -186,7 +186,7 @@ These ran once from scripts that are not in the repository. No committed test re
 
 ## Commits
 
-`main` is the only branch, with no stashes or extra worktrees. All of it was pushed to GitHub on 24 December 2026, together with three older commits. Three commits that only change this report follow the list.
+`main` is the only branch, with no stashes or extra worktrees. All of it was pushed to GitHub on 24 December 2026, together with three older commits. Three commits that only change this report follow the list. Later commits prepare the headset session and the playtest. They leave the game's own files as they were.
 
 | Commit | Change |
 | --- | --- |
