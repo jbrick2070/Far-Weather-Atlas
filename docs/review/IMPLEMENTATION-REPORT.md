@@ -11,7 +11,7 @@ Every ticket in the [repair](REPAIRS.md) and [feature](FEATURES.md) sprints is i
 | Question | Answer |
 | --- | --- |
 | Do the automated checks pass on a clean export? | Yes. See [tests](#tests-run) |
-| Can an old save change meaning? | No case found. In 78,989 states played by three earlier engines, every die, number, phase and next step matches. Some log sentences differ, all of them the R7 corrections |
+| Can an old save change meaning? | No case found. In 78,989 states played by three earlier engines, every die, number, phase and next step matches ([one-off run](#one-off-measurements)). Some log sentences differ, all of them the R7 corrections |
 | Has it run on a physical headset? | **No.** All XR checks use a simulator and software WebGL |
 | Have people playtested it? | **No.** The script is ready in [PLAYTEST.md](PLAYTEST.md) |
 | Is it published? | No. Nothing was pushed or deployed |
@@ -42,18 +42,20 @@ Names in the last column without a file extension are browser groups. Run one wi
 
 ### Also built
 
-- **Offline readiness.** A page opened from a server says when this tab holds every picture and recording, counts files that failed and retries only those. A game opened from its folder shows nothing, because everything is already local. Every picture still drew after the server had stopped, through three rounds of forced garbage collection and simulated memory pressure.
+- **Offline readiness.** A page opened from a server says when this tab holds every picture and recording, counts files that failed and retries only those. A game opened from its folder shows nothing, because everything is already local. The release check stops the server and then finishes a campaign in simulated VR. In a [one-off run](#one-off-measurements), every picture also drew again after forced garbage collection and simulated memory pressure.
 
 ## Defects found on the way
 
 - **A Web Lock does not protect a save.** The first R4 repair used one, as the ticket suggested, and a real two-tab test still lost an update. Chrome keeps a copy of `localStorage` in each process, so a tab can hold the lock and read the record from before the last write. Decisions now take turns in an IndexedDB transaction that hands each tab the previous commit. The save keys and format did not change. One new key, `far-weather-atlas.commit`, holds the number of the last commit.
 
-  | 250 handovers, Chrome 159 | Stale read under a Web Lock | Stale record in the transaction |
+  | 250 handovers, Chrome 159 ([one-off run](#one-off-measurements)) | Stale read under a Web Lock | Stale record in the transaction |
   | --- | --- | --- |
   | `file://` | 9 | 0 |
   | `http://127.0.0.1` | 5 | 0 |
 
 - **A restart could be undone by a tab that had not seen it.** The first version of that repair recognized commits by their contents. A restart writes the same bytes as an earlier launch, so a late tab took it for old news and saved over it. The Opus review found this by reading. It reproduced in a test, along with a second case the review left as a question: an older write that arrived late brought back a settled roll. Each commit now has a rising number.
+- **Three busy tabs could still lose a commit.** I tested that repair with three real Chrome tabs deciding as fast as they could. A record and its number are two writes, and writes from two tabs can change places. Under the same heavy load the numbered version lost a commit in 6 of 38 rounds. The journal now also keeps the records that each commit has just replaced, and lost none in 37 rounds. No person decides that fast, but the ticket asks for one durable outcome. No browser check covers this, because the loss is too rare to fail reliably. Exact unit tests do.
+- **"Save this expedition" could save the wrong one.** With an original-rules expedition here and a current one in the save, the game said that it had saved this one. A reload then opened the other. The kept expedition now replaces the declined one, as it already did within one set of rules. Unreadable saves still stay where they are.
 - **Two warnings were wrong.** A lethal miss said "No supplies remain" with one supply left. A note promised Focus for the next sector even when a failed Focus roll would end the flight. The Neon review found both.
 - **No cockpit key ever showed its icon.** The console passed whole SVG tags to a function that accepts only path data, which draws nothing and reports no error. All 15 icons now match the page's drawings.
 - **Nine results could claim supplies that were not there.** R7 named the failed Rigger coupling. An enumeration of every reachable miss found eight more approaches with the same fault.
@@ -130,12 +132,19 @@ Rejected:
 
 Results of the final run go here.
 
+### One-off measurements
+
+These ran once from scripts that are not in the repository. No committed test repeats them.
+
+- **Old saves.** Engines exported from `86b4c1e`, `ecc6675` and `4980e98` played 78,989 states, and the current engine restored each one. The committed tests cover a smaller frozen set in `test/fixtures`.
+- **Tabs.** The 250 handovers above, and the three-tab runs under heavy load.
+- **Memory.** Three rounds of forced garbage collection and simulated memory pressure after the server had stopped.
+
 ## Known limits
 
 - **Hardware.** No headset, eye tracking, controller comfort, frame rate, screen reader or phone was used. A native gaze source, transient pointers and the picture under a real system menu need a device.
 - **People.** No playtest. The win rates assume perfect decisions.
-- **Two tabs.** An older build does not use the journal, and neither does a browser without IndexedDB. Such tabs can still settle one check twice. The game keeps this tab's copy and asks which to keep. Two records with the same specialty whose first check used different dice look like a new expedition, and the newer one is shown.
-- **Original-rules saves.** If you keep an original-rules expedition while a current one is also saved, a reload opens the current one first. The other stays available on the console.
+- **Two tabs.** An older build does not use the journal, and neither does a browser without IndexedDB. Such tabs can still settle one check twice. The game keeps this tab's copy and asks which to keep. Two records with the same specialty whose first check used different dice look like a new expedition, and the newer one is shown. When tabs decide within milliseconds of each other, one can briefly show the older record. Its next choice is refused, and it then shows the right one.
 - **Art tools.** The Blender builders were not run. Only the geometry exporter was.
 - **Line links** in the review and both sprint plans describe `4980e98`.
 
