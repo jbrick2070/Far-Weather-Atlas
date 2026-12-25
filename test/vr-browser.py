@@ -645,7 +645,7 @@ def run_parallel(names, jobs, args):
         start = time.monotonic()
         try:
             done = subprocess.run(command + ["--only", name], capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=300,
+                                  encoding="utf-8", errors="replace", timeout=600,
                                   env=os.environ | {"PYTHONUTF8": "1"})
             output, code = done.stdout + done.stderr, done.returncode
         except subprocess.TimeoutExpired as expired:

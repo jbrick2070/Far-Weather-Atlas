@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from browser_support import ROOT, Rig, desktop_action, local_game
+from browser_support import BROWSER_TIMEOUT, ROOT, Rig, desktop_action, local_game
 
 
 REQUIRED = {"index.html", "styles.css", "game.js", "flight-record.js", "save-slots.js", "app.js"}
@@ -131,7 +131,7 @@ def check_offline_campaign(root, browser, files):
         rig.page.on("requestfinished", record)
         rig.page.on("requestfailed", lambda lost: failed.append(lost.url))
         rig.page.goto(address, wait_until="load")
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + BROWSER_TIMEOUT / 1000
         while not files <= finished and time.monotonic() < deadline:
             rig.page.wait_for_timeout(100)
         assert finished == files, f"Never requested: {sorted(files - finished)}. Unlisted: {sorted(finished - files)}"

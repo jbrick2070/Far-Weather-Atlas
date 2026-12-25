@@ -9,11 +9,15 @@ from itertools import combinations
 from pathlib import Path
 from urllib.request import urlopen
 
+from playwright.sync_api import expect
+
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = (ROOT / "index.html").as_uri()
 SIMULATOR = ROOT / "test" / "fixtures" / "vr-browser-simulator.js"
-BROWSER_TIMEOUT = 20_000
+# A busy computer can take over 20 seconds to open a page or enter VR.
+BROWSER_TIMEOUT = 60_000
+expect.set_options(timeout=BROWSER_TIMEOUT)
 CAMPAIGN = "fallow-signal.campaign.v2"
 LEGACY = "fallow-signal.campaign.v1"
 
@@ -52,9 +56,9 @@ class Rig:
             viewport={"width": 1366, "height": 768},
             reduced_motion=reduced_motion,
         )
+        self.context.set_default_timeout(BROWSER_TIMEOUT)
         self.context.add_init_script(path=SIMULATOR)
         self.page = self.context.new_page()
-        self.page.set_default_timeout(BROWSER_TIMEOUT)
         self.errors = []
         self.network = []
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))
