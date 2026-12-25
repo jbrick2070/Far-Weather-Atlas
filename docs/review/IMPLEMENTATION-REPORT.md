@@ -133,6 +133,8 @@ Accepted and fixed:
 - **Neon.** The two warnings above. The headset's rescue screen left out why a target had changed and what a pass would win. The guide no longer said that Focus is spent either way. The playtest could not separate the skiff's state from chance, so it now uses two fixed skiffs at one crossing. The playtest copy showed the weaker of two training orders. Two latent model faults could not affect any published number.
 - **Sonnet.** The music button was blank below 340 pixels. A resumed victory played its arrival again. "Try again" could restart or silence a track. "No music" was announced as pressed. A damaged older save was called a newer one. A command that threw could lock the headset console. One browser assertion could not fail, and one test depended on real time. This report presented one-off measurements as committed checks. Later passes found that the random test did not cover the repair, and that a malformed journal entry could stop a decision.
 
+- **The playtest server and both checklists** (Opus and Sonnet, after publication). The playtest named the rule that it was testing, and its pass rule was too loose. Opus also found the pinch case under [known limits](#known-limits).
+
 Rejected:
 
 - **Load only the pictures for the current screen width** (Neon). A tab that has lost its server must survive a resize or a rotated phone.
@@ -144,7 +146,7 @@ Rejected:
 
 ## Tests run
 
-On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. No game file changed after it. The clean-export run was repeated with the same result at `67263ba`.
+On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. No game file changed after it. The clean-export run was repeated with the same result at `67263ba`, and at `9736655` with the playtest server and its one extra unit test.
 
 | Command | Result |
 | --- | --- |
@@ -158,7 +160,7 @@ On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. N
 
 At `4980e98`, 27 unit tests and 12 browser groups passed.
 
-**An unexplained failure.** The `audio` check failed in two of the eight full release runs, at `5eb2f9b` and `e0b74ad`. In the second one, a page that reloaded straight after the test had written a save did not show that expedition. It passed in 177 repeats at `ae5ed20` and in every run since. The test writes to `localStorage` directly, without the journal. The game's own decisions are also in the journal, and a visit now starts from there. If the check fails again, it prints the page, its storage and any file that did not load.
+**An unexplained failure.** The `audio` check failed in two of the nine full release runs, at `5eb2f9b` and `e0b74ad`. In the second one, a page that reloaded straight after the test had written a save did not show that expedition. It passed in 177 repeats at `ae5ed20` and in every run since. The test writes to `localStorage` directly, without the journal. The game's own decisions are also in the journal, and a visit now starts from there. If the check fails again, it prints the page, its storage and any file that did not load.
 
 A third release run, at `439aeec`, failed because a check rolled real dice. All page checks now use fixed dice.
 
