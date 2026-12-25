@@ -105,7 +105,12 @@
     let floor = 0;         // Storage with a lower number is out of date
     let mine = 0;          // The last commit that this tab wrote
     let replaced = [];     // What that commit replaced, if this tab read it in the journal
-    const recent = () => Math.abs(Date.now() - known) < overlap;
+    let since = -Infinity; // When that commit was made, on a clock that nobody can set
+    const recent = () => performance.now() - since < overlap;
+    function learn(at) {
+      if (at !== known) since = performance.now() - Math.max(0, Date.now() - at);
+      known = at;
+    }
     // Does storage hold this state, apart from records that it has just replaced?
     const isBehind = (raws, latest) => recent() && raws.every((raw, i) =>
       raw === latest[i] || replaced.some(commit => commit.raws[i] === raw));
@@ -168,7 +173,8 @@
       if (commit.at < known) return;
       replaced = commit.replaced;
       if (commit.at === known && !isBehind(contents(), commit.raws)) return;
-      known = floor = commit.at;
+      floor = commit.at;
+      learn(commit.at);
       adopt(commit.raws);
     }
 
@@ -186,7 +192,7 @@
         } else {
           if (shown > known) replaced = [];
           floor = shown;
-          known = Math.max(known, shown);
+          learn(Math.max(known, shown));
           adopt(raws);
         }
       } catch { denied = true; }
@@ -225,7 +231,8 @@
       const at = Math.max(Date.now(), known + 1);
       try {
         storage().setItem(counter, String(at));
-        shown = known = floor = mine = at;
+        shown = floor = mine = at;
+        learn(at);
         // The last commit always counts, because the clock can jump between two commits.
         replaced = (commit ? [{ raws: commit.raws, at: commit.at }, ...commit.replaced] : [])
           .filter((old, i) => !i || at - old.at < overlap).slice(0, 24);
@@ -234,9 +241,10 @@
     }
 
     // Apply a decision to the run the player saw, or reject it before any roll.
+    // The turn can come later than the click, so what the player saw is noted here.
     function change(seen, transition, { launch = false } = {}) {
+      const held = hold;
       return turn((commit, record) => {
-        const held = hold;
         catchUp(commit);
         if (run !== seen || (hold && hold !== held)) return { status: "stale" };
         run = transition(seen);
@@ -249,8 +257,8 @@
     // The player decides which copy survives. A record that changed while the
     // question was open is shown again before anything is replaced.
     function settle(keep) {
+      const seen = slots;
       return turn((commit, record) => {
-        const seen = slots;
         catchUp(commit);
         if (!hold || slots !== seen) return { status: "stale" };
         hold = null;
@@ -261,10 +269,11 @@
     }
 
     function resume() {
+      const seen = parked();
       return turn(commit => {
         catchUp(commit);
-        if (run || !parked()) return { status: "stale" };
-        run = parked();
+        if (run || !seen || parked() !== seen) return { status: "stale" };
+        run = seen;
         return { status: "done", run };
       });
     }
@@ -284,7 +293,7 @@
     // this visit is history. Storage was cleared or first written by an older build.
     const ready = turn(commit => {
       const before = view();
-      if (commit && !shown && Math.abs(opened - commit.at) > 1000) known = Math.max(known, commit.at);
+      if (commit && !shown && Math.abs(opened - commit.at) > 1000) learn(Math.max(known, commit.at));
       else catchUp(commit);
       return view().some((now, i) => now !== before[i]);
     }).then(changed => changed === true);

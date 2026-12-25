@@ -66,6 +66,17 @@ function processView(box) {
 }
 const started = (skill = "pilot", version = 2) => game.create(skill, version);
 
+// Anyone can set the date. The steady clock only moves with real time.
+function clocks(t, date = 1e12) {
+  let steady = 100;
+  t.mock.timers.enable({ apis: ["Date"], now: date });
+  t.mock.method(performance, "now", () => steady);
+  return {
+    pass(ms) { steady += ms; t.mock.timers.setTime(Date.now() + ms); },
+    turn(ms) { t.mock.timers.setTime(Date.now() + ms); }
+  };
+}
+
 test("damage to the newer slot never blocks or rewrites a healthy legacy run", async () => {
   const box = device();
   box.put(started("pilot", 1));
@@ -553,25 +564,30 @@ test("a record that an older build writes later is never mistaken for an old com
 });
 
 test("an outside restart counts once late writes have had time to land", async t => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const clock = clocks(t);
   // The restart writes the same bytes as an earlier launch.
-  for (const wait of [5100, -36e5]) {
+  for (const turned of [0, -36e5, 36e5]) for (const reader of ["open", "opened later"]) {
     const box = device(), visit = commitQueue(), a = tab(box, visit);
     await a.change(null, () => started(), { launch: true });
     const launch = box.slots.get(names[2]);
-    t.mock.timers.tick(200);
+    clock.pass(200);
     await a.change(a.run, roll("pilot", 6));
-    // Later, or after the clock was set back, a tab with an older build restarts.
-    t.mock.timers.setTime(Date.now() + wait);
+    clock.turn(turned);
+    clock.pass(5100);
+    // A tab with an older build restarts. A set-back clock hides from a later visit
+    // how old the last commit is, so that visit also waits five seconds.
     box.slots.set(names[2], launch);
-    a.refresh();
-    assert.equal(a.run.log.length, 0);
-    assert.equal((await a.change(a.run, roll("rigger", 6))).status, "done", `After ${wait} ms`);
+    const tabs = { open: a, "opened later": tab(box, visit) };
+    if (turned < 0) clock.pass(5100);
+    const late = tabs[reader];
+    late.refresh();
+    assert.equal(late.run.log.length, 0);
+    assert.equal((await late.change(late.run, roll("rigger", 6))).status, "done", `${reader}, clock turned ${turned} ms`);
   }
 });
 
 test("the tab that sees an older record land on its commit puts the commit back", async t => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const clock = clocks(t);
   const box = device(), visit = commitQueue(), a = tab(box, visit), b = tab(box, visit);
   await a.change(null, () => started(), { launch: true });
   await a.change(a.run, roll("pilot", 1));
@@ -585,7 +601,7 @@ test("the tab that sees an older record land on its commit puts the commit back"
   box.writable = true;
   b.refresh();
   assert.deepEqual(box.saved(2), b.run);
-  t.mock.timers.tick(6000);
+  clock.pass(6000);
   assert.deepEqual(tab(box, visit).run, b.run);
 });
 
@@ -604,6 +620,51 @@ test("the question of which run to keep follows every change to the stored one",
   await b.change(b.run, () => started("rigger"), { launch: true });
   assert.equal(a.refresh(), true, "The question named an expedition that is gone");
   assert.equal(a.status().stored.specialty, "rigger");
+});
+
+test("an answer or a choice counts only for what the player saw", async () => {
+  // Each click waits its turn behind another tab, whose write arrives first.
+  for (const keep of [true, false]) {
+    const box = device(), visit = commitQueue();
+    box.put(started());
+    const a = tab(box, visit);
+    box.writable = false;
+    await a.change(a.run, roll("pilot", 6));
+    box.writable = true;
+    box.put(started("listener"));
+    a.refresh();
+    assert.equal(a.status().stored.specialty, "listener");
+    const free = visit.hold(), answer = a.settle(keep);
+    box.put(started("rigger"));
+    a.refresh();
+    free();
+    assert.equal((await answer).status, "stale", keep ? "Keep" : "Discard");
+    assert.equal(box.saved(2).specialty, "rigger");
+    assert.equal(a.status().stored.specialty, "rigger");
+    assert.equal(a.run.specialty, "pilot");
+  }
+
+  const box = device(), visit = commitQueue(), a = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  let free = visit.hold();
+  const choice = a.change(a.run, noDraw);
+  box.slots.set(names[2], "{");
+  a.refresh();
+  free();
+  assert.equal((await choice).status, "stale");
+  assert.equal(a.status().kind, "damaged");
+
+  box.put(started("pilot", 1));
+  const b = tab(box, visit);
+  await b.ready;
+  free = visit.hold();
+  const resumed = b.resume();
+  box.put(started("rigger", 1));
+  b.refresh();
+  free();
+  assert.equal((await resumed).status, "stale");
+  assert.equal(b.run, null);
+  assert.equal((await b.resume()).run.specialty, "rigger");
 });
 
 test("a decision waits when its run stops being the saved one", async () => {
@@ -656,11 +717,11 @@ test("a visit starts from the journal when storage lost the last decisions", asy
 });
 
 test("the journal keeps only records that a late write could still bring back", async t => {
-  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const clock = clocks(t);
   const visit = commitQueue(), a = tab(device(), visit), kept = [];
   await a.change(null, () => started(), { launch: true });
   for (const pause of [6000, 1000, 1000, 6000]) {
-    t.mock.timers.tick(pause);
+    clock.pass(pause);
     await a.change(a.run, a.run.phase === "encounter" ? roll("pilot", 6) : game.advance);
     kept.push(visit.latest().replaced.length);
   }
@@ -668,13 +729,14 @@ test("the journal keeps only records that a late write could still bring back", 
 });
 
 test("a cleared device with an earlier clock starts a new history", async t => {
-  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const clock = clocks(t);
   const box = device(), visit = commitQueue(), a = tab(box, visit);
   await a.change(null, () => started(), { launch: true });
   // Clearing site data empties storage and the journal together.
   box.slots.clear();
   visit.put(undefined);
-  t.mock.timers.setTime(1e12 - 36e5);
+  clock.pass(6000);
+  clock.turn(-36e5);
   const fresh = tab(box, visit);
   await fresh.change(null, () => started("rigger"), { launch: true });
   await fresh.change(fresh.run, roll("rigger", 6));
@@ -718,19 +780,25 @@ test("a number or a commit that makes no sense is ignored", async () => {
   }
 });
 
-test("a clock that jumps forward between two commits does not hide a late write", async t => {
-  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
-  const box = device(), visit = commitQueue(), a = tab(box, visit), b = tab(box, visit);
-  await a.change(null, () => started(), { launch: true });
-  await a.change(a.run, roll("pilot", 1));
-  const older = box.slots.get(names[2]);
-  b.refresh();
-  t.mock.timers.setTime(1e12 + 1e4);
-  await b.change(b.run, rescue(true));
-  box.slots.set(names[2], older);
-  b.refresh();
-  assert.equal(b.run.phase, "result");
-  assert.deepEqual(box.saved(2), b.run);
+test("a clock that is set around a commit does not hide a late write", async t => {
+  const clock = clocks(t);
+  for (const [before, after] of [[1e4, 0], [-6e4, 0], [0, 1e4], [0, -6e4]]) {
+    const box = device(), visit = commitQueue(), a = tab(box, visit), b = tab(box, visit), label = `${before}, ${after}`;
+    await a.change(null, () => started(), { launch: true });
+    await a.change(a.run, roll("pilot", 1));
+    const older = box.slots.get(names[2]);
+    b.refresh();
+    clock.turn(before);
+    await b.change(b.run, rescue(true));
+    clock.turn(after);
+    box.slots.set(names[2], older);
+    // A forward jump makes the commit look old to a tab that opens in this moment.
+    const visitor = tab(box, visit);
+    if (after <= 0) assert.equal((await visitor.change(visitor.run, noDraw)).status, "stale", label);
+    b.refresh();
+    assert.equal(b.run.phase, "result", label);
+    assert.deepEqual(box.saved(2), b.run, label);
+  }
 });
 
 test("commit numbers keep rising after site data is cleared or the clock is set back", async () => {
