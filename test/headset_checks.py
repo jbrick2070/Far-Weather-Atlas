@@ -168,6 +168,68 @@ def check_gaze_sources(browser):
     print("PASS gaze sources with and without native select, and beside a controller")
 
 
+def check_pinch(browser):
+    """A pointer that comes and goes with each pinch must not leave gaze choosing between pinches."""
+    rest = "vrTest.setMode('gaze'); vrTest.step()"  # No pointer is listed
+
+    def pinch(rig, target, mode="pinch", drawn=True):
+        rig.run("([point, mode]) => vrTest.aim(point.x, point.y, mode)", [target, mode])
+        rig.run("""async ([mode, drawn]) => {
+          vrTest.setMode(mode);
+          vrTest.pressStart();
+          if (drawn) vrTest.step();
+          vrTest.release();
+          vrTest.setMode("gaze");
+          await vrTest.idle();
+          vrTest.step();
+        }""", [mode, drawn])
+
+    def face(rig, target):
+        """Turn the head from a neutral spot to a key and hold still, without a pinch."""
+        rig.point_away()
+        rig.aim(target)
+        step(rig, 3000, 3000)
+
+    for mode in ("pinch", "hand"):
+        rig = headset(browser, "gaze", START)
+        rig.run("vrTest.step(600)")
+        pinch(rig, rig.roll_key(), mode)
+        assert rig.saved()["phase"] == "rescue", f"The first {mode} did not roll"
+        assert shows(rig, "Aim and select"), "The console still asks for gaze"
+        waiting = rig.saved()
+        for name, script in {
+            "pause": rest,
+            "reset": RESET,
+            "system menu": "vrTest.setVisibility('visible-blurred'); vrTest.step(5000); vrTest.setVisibility('visible'); vrTest.step()",
+            "hidden session": "vrTest.setVisibility('hidden'); vrTest.step(5000); vrTest.setVisibility('visible'); vrTest.step()",
+        }.items():
+            rig.run(script)
+            face(rig, rig.label("Accept miss"))
+            assert rig.saved() == waiting, f"A resting head chose after a {mode} and a {name}"
+        # A pinch that starts and ends between two frames was never drawn, so it does nothing.
+        pinch(rig, rig.label("Accept miss"), mode, drawn=False)
+        assert rig.saved() == waiting, "An undrawn pointer chose"
+        # The head stays on one key while the pinch chooses another, once.
+        pinch(rig, rig.label("Spend 1 Focus"), mode)
+        assert rig.saved()["last"]["decision"] == "spend", "The pinch did not choose its own key"
+        # Leaving and entering again on the same page keeps the lesson.
+        chosen = rig.saved()
+        pinch(rig, rig.label("Exit VR"), mode)
+        assert rig.run("vrTest.ended"), "A pinch did not exit"
+        rig.enter("gaze")
+        face(rig, rig.label("Next encounter"))
+        assert rig.saved() == chosen, f"Gaze returned after re-entry on a {mode} headset"
+        finish(rig)
+
+    # A hand that drops out of view before its first pinch can still come back, so gaze stays off.
+    rig = headset(browser, "hand", START)
+    rig.run(rest)
+    face(rig, rig.roll_key())
+    assert rig.saved()["phase"] == "encounter", "Gaze took over from a lowered hand"
+    finish(rig)
+    print("PASS pinches and hands choose once each, and a resting head chooses nothing between them")
+
+
 def check_gaze_targets(browser):
     """R2c. Two keys with one command keep separate dwells, and an overlay suspends input only."""
     rig = headset(browser, "gaze", """game => {
@@ -367,6 +429,7 @@ CHECKS = {
     "recorder-surface": check_recorder_surface,
     "gaze-reset": check_gaze_reset,
     "gaze-sources": check_gaze_sources,
+    "pinch": check_pinch,
     "gaze-targets": check_gaze_targets,
     "headset-save": check_headset_save,
 }

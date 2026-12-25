@@ -37,7 +37,7 @@ An expedition begun in the original release resumes with its original targets an
 
 Open the playable HTTPS link in your headset browser and select **Enter VR**. A wired or wireless PC headset can also use the local game in a WebXR-capable desktop browser.
 
-Stay seated. Aim a controller ray at the cockpit panel and press select. With no input controller, look at the **Roll** key on the buoy's console or at a highlighted action label until its dwell indicator fills. Look away after a selection to start a new one. **Guide** and **Log** open the flight rules and your recorded checks. **Exit VR** returns to the desktop console at the same point in the expedition.
+Stay seated. Aim a controller ray at the cockpit panel and press select. With no input controller, look at the **Roll** key on the buoy's console or at a highlighted action label until its dwell indicator fills. Look away after a selection to start a new one. Once the game has seen a hand or a pinch, only a pinch or a controller selects, until you reload the page. **Guide** and **Log** open the flight rules and your recorded checks. **Exit VR** returns to the desktop console at the same point in the expedition.
 
 During current-rules checks, the large roll gauge on the right shows the total and target. The needle reaches the center mark when the roll meets the target.
 

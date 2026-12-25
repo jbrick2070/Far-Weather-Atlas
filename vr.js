@@ -1360,6 +1360,13 @@
     return lines;
   }
 
+  // A pinch pointer exists only during the pinch, and a hand leaves when it is
+  // lowered. Both come back, so their absence never means gaze-only play. The
+  // answer holds until the page reloads, also after leaving VR.
+  let pinchSeen = false;
+  const pinches = source => source.targetRayMode === "transient-pointer" ||
+    Boolean(source.hand) || [...source.profiles || []].some(profile => profile.includes("hand"));
+
   async function enter(adapter) {
     if (active) throw Error("The flight deck is already open.");
     if (!navigator.xr || !window.isSecureContext) throw Error("Open the game over HTTPS or localhost in a WebXR browser.");
@@ -1469,6 +1476,7 @@
       session.addEventListener("visibilitychange",interruptAim);
       session.addEventListener("selectstart",event => {
         if (isGaze(event.inputSource)) nativeGaze.add(event.inputSource);
+        if (pinches(event.inputSource)) pinchSeen = true; // It can end before the next frame
         presses.set(event.inputSource,screenKey);
       });
       session.addEventListener("select",event => {
@@ -1527,7 +1535,8 @@
         const pointing = pointers();
         const gazeOnly = pointing.length === 0;
         const gazer = gazeOnly ? [...session.inputSources].find(isGaze) : null;
-        const dwelling = gazeOnly && !nativeGaze.has(gazer);
+        if (pointing.some(pinches)) pinchSeen = true;
+        const dwelling = gazeOnly && !pinchSeen && !nativeGaze.has(gazer);
         if (!dwelling) {
           buttonSeen = true;
           gazeNeedsClear = false;
@@ -1550,7 +1559,8 @@
               Math.hypot(...sub(ray.end,lastTransition.end)) >= .035) lastTransition = null;
           rays.push(ray);
         }
-        if (gazeOnly && !suspended && !rays.length) rays.push(aim(pose.transform.matrix,panel));
+        // Between pinches, the head must not light a key that the next pinch would not choose.
+        if (gazeOnly && !pinchSeen && !suspended && !rays.length) rays.push(aim(pose.transform.matrix,panel));
         const gaze = gazeOnly && rays[0];
         const gazeCleared = gazeNeedsClear && gaze && !gaze.button;
         if (gazeCleared) gazeNeedsClear = false;

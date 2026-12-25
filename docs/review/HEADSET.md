@@ -42,7 +42,7 @@ Mark each check **yes**, **no** or **skipped**. For a no, write what you did, wh
 
 ## 4 · Gaze only
 
-Put the controllers away and turn off hand tracking, so that the browser has no pointer. Start when the console says "Hold gaze on a key". If it never does, the browser still sees a controller or a hand. Skip this part then, and note it.
+Put the controllers away and turn off hand tracking, so that the browser has no pointer. Then reload the page, because gaze stays off once the game has seen a hand. Start when the console says "Hold gaze on a key". If it never does, the browser still sees a controller or a hand. Skip this part then, and note it.
 
 | # | Do this | It should | Result |
 | --- | --- | --- | --- |
@@ -54,12 +54,14 @@ Put the controllers away and turn off hand tracking, so that the browser has no 
 
 ## 5 · Hands or eyes
 
-Only for a headset that selects with a pinch. This has never been tried, so write down whatever happens.
+Only for a headset that selects with a pinch. This has never been tried on a device, so write down whatever happens.
+
+Before your first pinch, such a headset can look the same to the game as one without any input. The console may then say "Hold gaze on a key", and facing a key may select it. Note whether that happens.
 
 | # | Do this | It should | Result |
 | --- | --- | --- | --- |
 | 18 | Aim or look at a key and pinch, five times on different screens | Select once for each pinch, and only the key you meant | |
-| 19 | Pinch once, turn away, then face a key for three seconds without pinching | Select nothing. **A simulated session failed this check.** The game took a missing pointer for gaze-only play and chose the key | |
+| 19 | Pinch once and lower your hand. Then turn away, face a key and hold still for three seconds | Select nothing. A simulated session failed this check until the game was changed | |
 
 ## 6 · A whole flight
 

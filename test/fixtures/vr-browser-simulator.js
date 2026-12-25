@@ -6,7 +6,12 @@
   const controller = { targetRayMode: "tracked-pointer", targetRaySpace: {} };
   // Some devices report the head ray as an input source, with or without a button.
   const gazer = { targetRayMode: "gaze", targetRaySpace: {} };
-  const sources = { controller: [controller], gaze: [], "gaze-source": [gazer], mixed: [gazer, controller] };
+  // A pinch pointer is listed only while the player pinches. A hand is listed while it is in view.
+  const pinch = { targetRayMode: "transient-pointer", targetRaySpace: {}, profiles: [] };
+  const hand = { targetRayMode: "tracked-pointer", targetRaySpace: {}, profiles: ["generic-hand", "generic-hand-select"] };
+  const sources = {
+    controller: [controller], gaze: [], "gaze-source": [gazer], mixed: [gazer, controller], pinch: [pinch], hand: [hand]
+  };
   const identity = () => new Float32Array([
     1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
   ]);
@@ -213,11 +218,12 @@
     pose[9] = -dy / length;
     pose[10] = -dz / length;
   };
-  const input = (type, name = state.mode === "gaze-source" ? "gaze" : "controller") => {
+  const named = { gaze: gazer, controller, pinch, hand };
+  const input = (type, name = { "gaze-source": "gaze", pinch: "pinch", hand: "hand" }[state.mode] || "controller") => {
     const event = new Event(type);
     Object.defineProperty(event, "timeStamp", {value: state.time});
     event.frame = frame;
-    event.inputSource = name === "gaze" ? gazer : controller;
+    event.inputSource = named[name];
     state.session.dispatchEvent(event);
   };
   state.pressStart = name => input("selectstart", name);
