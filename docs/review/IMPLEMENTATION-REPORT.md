@@ -53,8 +53,15 @@ Names in the last column without a file extension are browser groups. Run one wi
   | `file://` | 9 | 0 |
   | `http://127.0.0.1` | 5 | 0 |
 
-- **A restart could be undone by a tab that had not seen it.** The first version of that repair recognized commits by their contents. A restart writes the same bytes as an earlier launch, so a late tab took it for old news and saved over it. The Opus review found this by reading. It reproduced in a test, along with a second case the review left as a question: an older write that arrived late brought back a settled roll. Each commit now has a rising number.
-- **Three busy tabs could still lose a commit.** I tested that repair with three real Chrome tabs deciding as fast as they could. A record and its number are two writes, and writes from two tabs can change places. Under the same heavy load the numbered version lost a commit in 6 of 38 rounds. The journal now also keeps the records that each commit has just replaced, and lost none in 37 rounds. No person decides that fast, but the ticket asks for one durable outcome. No browser check covers this, because the loss is too rare to fail reliably. Exact unit tests do.
+- **My first save repair had holes of its own.** It recognized commits by their contents, and it took reviews, real tabs and a random model to finish it. Each defect below failed a test before it was fixed.
+  - A restart writes the same bytes as an earlier launch, so a late tab took it for old news and saved over it. Opus found this. Each commit now has a rising number.
+  - A record and its number are two writes, and writes from two tabs can change places. Three real Chrome tabs, deciding as fast as they could under heavy load, lost a commit in 6 of 38 rounds. The journal now keeps what each commit has just replaced, and the same load lost none in 37.
+  - The older record could stay in storage for the next visit. The tab that made the newest commit now puts it back.
+  - While the game asked which expedition to keep, another tab could replace the saved one. The question still named the old run, so an answer could erase an expedition that the player had never seen. The first fix missed a change between the click and its turn. Opus found both.
+  - Setting the computer's clock back turned the protection off. It now runs on a clock that setting the date cannot move. Opus found this as well.
+  - After a crash that lost the last write, a visit opened on an older turn, refused the first choice and blamed another tab. It now starts from the journal.
+
+  `save-slots.test.cjs` now plays random schedules of three tabs whose storage arrives late, and checks that every decision builds on the last one. The version with numbers alone fails it. In a [longer one-off run](#one-off-measurements), 1.86 million commits lost nothing.
 - **"Save this expedition" could save the wrong one.** With an original-rules expedition here and a current one in the save, the game said that it had saved this one. A reload then opened the other. The kept expedition now replaces the declined one, as it already did within one set of rules. Unreadable saves still stay where they are.
 - **Two warnings were wrong.** A lethal miss said "No supplies remain" with one supply left. A note promised Focus for the next sector even when a failed Focus roll would end the flight. The Neon review found both.
 - **No cockpit key ever showed its icon.** The console passed whole SVG tags to a function that accepts only path data, which draws nothing and reports no error. All 15 icons now match the page's drawings.
@@ -114,19 +121,26 @@ Each reviewer ran read-only through Antigravity CLI on an exported copy with the
 | --- | --- | --- | --- |
 | Gemini Neon XHigh (`gemini-4-neon-xhigh`) | Gameplay, balance, text | Ready after fixes | 7. Six accepted, one accepted in part |
 | Claude Opus 5.5 High (`claude-opus-5-5-high`) | Architecture, correctness | Ready after fixes | 5 and two questions. All accepted, one in part |
-| Claude Sonnet 5.5 High (`claude-sonnet-5-5-high`) | The complete diff, in two halves | Pending | Pending |
+| Claude Opus 5.5 High, three more passes | `save-slots.js` after each change | Ready after fixes | 5, 3 and 1. Eight accepted. One is a known limit |
+| Claude Sonnet 5.5 High (`claude-sonnet-5-5-high`) | The complete diff in two halves | Ready after fixes | 11 and seven questions. Ten accepted, one in part. Two questions led to fixes |
+| Claude Sonnet 5.5 High, three more passes | Every change since, up to `ae5ed20` | Ready after fixes | 4, 5 and 2. Eight accepted, one rejected, two needed no change |
 
 Accepted and fixed:
 
-- **Opus.** The restart defect above. A database that never answers delayed every decision by four seconds, and now delays one. Another tab's save dropped keyboard focus. The clean-export run skipped three test files. A bare `node --test` failed on a browser fixture. The message for a missing headset view gave the wrong advice.
+- **Opus, first pass.** The restart defect above. A database that never answers delayed every decision by four seconds, and now delays one. Another tab's save dropped keyboard focus. The clean-export run skipped three test files. A bare `node --test` failed on a browser fixture. The message for a missing headset view gave the wrong advice.
+- **Opus, second pass.** The stale question above. Cleared site data with an earlier clock, a clock that jumps between two commits, and commit numbers that make no sense. It also listed eleven guards that no test covered. Each now has a test or is gone.
+- **Opus, third and fourth pass.** The click that waits its turn and the clock that is set back, both above. The last pass found one more clock case. It needs an older build and is listed under [known limits](#known-limits).
 - **Neon.** The two warnings above. The headset's rescue screen left out why a target had changed and what a pass would win. The guide no longer said that Focus is spent either way. The playtest could not separate the skiff's state from chance, so it now uses two fixed skiffs at one crossing. The playtest copy showed the weaker of two training orders. Two latent model faults could not affect any published number.
+- **Sonnet.** The music button was blank below 340 pixels. A resumed victory played its arrival again. "Try again" could restart or silence a track. "No music" was announced as pressed. A damaged older save was called a newer one. A command that threw could lock the headset console. One browser assertion could not fail, and one test depended on real time. This report presented one-off measurements as committed checks. Later passes found that the random test did not cover the repair, and that a malformed journal entry could stop a decision.
 
 Rejected:
 
 - **Load only the pictures for the current screen width** (Neon). A tab that has lost its server must survive a resize or a rotated phone.
 - **Say that saves are in this tab only when IndexedDB is stuck** (Opus). They are still saved. Only the turn-taking between tabs is lost, and a conflict is shown when it happens.
+- **Dim the whole music label when music is off** (Sonnet). In `4980e98` only the note was dimmed, because the label stood outside that element. The new rule restores that.
+- **Let every tab repair storage** (Opus). Another tab cannot tell a swapped write from a restart in an older build. In its last pass Opus agreed to list this as a limit.
 
-**Limits.** Reviewers read code and ran Node. None of them ran a browser or a headset.
+**Limits.** Reviewers read code and ran Node. None of them ran a browser or a headset. After `ae5ed20` only a comment, two test cases and this report changed, and no model reviewed those. Several findings were defects in fixes made during this work, so the save code deserves the first look if something goes wrong.
 
 ## Tests run
 
@@ -137,14 +151,18 @@ Results of the final run go here.
 These ran once from scripts that are not in the repository. No committed test repeats them.
 
 - **Old saves.** Engines exported from `86b4c1e`, `ecc6675` and `4980e98` played 78,989 states, and the current engine restored each one. The committed tests cover a smaller frozen set in `test/fixtures`.
-- **Tabs.** The 250 handovers above, and the three-tab runs under heavy load.
+- **Tabs.** The 250 handovers above, the three-tab runs under heavy load, and the 1.86 million commits in the random model at `ae5ed20`. The three-tab runs predate the last save changes.
+- **R8.** The six buffers were exported before and after the move and compared byte by byte.
+- **R7.** Every reachable miss was enumerated to find the eight extra approaches.
 - **Memory.** Three rounds of forced garbage collection and simulated memory pressure after the server had stopped.
 
 ## Known limits
 
 - **Hardware.** No headset, eye tracking, controller comfort, frame rate, screen reader or phone was used. A native gaze source, transient pointers and the picture under a real system menu need a device.
 - **People.** No playtest. The win rates assume perfect decisions.
-- **Two tabs.** An older build does not use the journal, and neither does a browser without IndexedDB. Such tabs can still settle one check twice. The game keeps this tab's copy and asks which to keep. Two records with the same specialty whose first check used different dice look like a new expedition, and the newer one is shown. When tabs decide within milliseconds of each other, one can briefly show the older record. Its next choice is refused, and it then shows the right one.
+- **Two tabs.** An older build does not use the journal, and neither does a browser without IndexedDB. Such tabs can still settle one check twice. The game keeps this tab's copy and asks which to keep. Two records with the same specialty whose first check used different dice look like a new expedition, and the newer one is shown. When tabs decide within milliseconds of each other, one can briefly show the older record. Its next choice is refused, and it then shows the right one. For five seconds after a commit, a restart in an older build that writes the same bytes as the record before it is undone. If the clock was set back since that commit, the five seconds start when a tab opens. A tab that missed a restart asks which run to keep if the new expedition has the same specialty and rolled the same first check.
+- **A tab that closes at the wrong moment.** Only the tab that made a commit puts it back if an older write lands on top. If two tabs decide within milliseconds, their writes change places, and the later tab closes at once, the older record stays. Another tab still corrects it if it decides within five seconds. After that, the later decision is lost. The same applies to a tab that opens in the moment after the clock is moved forward.
+- **A crash during the first launch.** If the browser dies before its first save reaches the disk, that expedition is gone. The journal may still have it, but an empty device looks the same as one that the player has cleared.
 - **Art tools.** The Blender builders were not run. Only the geometry exporter was.
 - **Line links** in the review and both sprint plans describe `4980e98`.
 
