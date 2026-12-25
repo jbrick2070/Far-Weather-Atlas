@@ -22,15 +22,16 @@ const names = Object.fromEntries(game.specialties.map(role => [role.id, role.nam
 
 const passes = new Map();
 function passChance(count, target) {
-  const key = count * 100 + target;
+  const key = count * 1000 + target;
   if (!passes.has(key)) passes.set(key, game.passChance(count, target));
   return passes.get(key);
 }
 const rescues = Array.from({ length: 40 }, (_, shortfall) => game.rescueChance(shortfall));
 
-// engine and version let the same solver check a prototype of these rules.
-function solver(role, { forecast = 0, training = "any", repairs = false, engine = game, version = 2 } = {}) {
-  const start = engine.create(role, version);
+// engine and version let the same solver check a prototype of these rules. rule takes
+// one from training.cjs and checks its win rate, for value() only.
+function solver(role, { forecast = 0, training = "any", repairs = false, rule = {}, engine = game, version = 2 } = {}) {
+  const start = { ...engine.create(role, version), x: 0 };
   const values = new Map(), reachable = [];
   const isTrained = (run, skill) => run.skills[skill] > start.skills[skill];
   const find = (run, id) => run.log.find(entry => engine.encounter(entry).id === id);
@@ -41,20 +42,23 @@ function solver(role, { forecast = 0, training = "any", repairs = false, engine 
       const entry = find(run, id);
       return entry ? entry.choiceId[0] + Number(entry.success) : "";
     });
-    return [run.phase, run.sector, run.node, run.hull, run.supplies, run.focus, ...skills.map(skill => run.skills[skill]), ...past].join();
+    return [run.phase, run.sector, run.node, run.x, run.hull, run.supplies, run.focus, ...skills.map(skill => run.skills[skill]), ...past].join();
   }
 
   function targetOf(run, check, skill) {
-    const reading = engine.encounter(run).id === "broadcast" && find(run, "ledger");
+    if (engine.encounter(run).id !== "broadcast") return check.target;
+    const reading = find(run, "ledger"), change = (rule.finale ?? check.baseTarget) - check.baseTarget +
+      (check.baseTarget - check.target) * (1 - (rule.ferry ?? 1)) + (rule.shift?.(run.x, skills.indexOf(skill), run) || 0);
     const helped = reading && reading.success && reading.choiceId !== skill &&
       isTrained(run, reading.choiceId) && isTrained(run, skill);
-    return check.target - (helped ? forecast : 0);
+    return check.target + change - (helped ? forecast : 0);
   }
 
   function settle(run, choice, check, success, focus) {
     const { hull, supplies } = check[success ? "hit" : "miss"];
     const entry = { sector: run.sector, node: run.node, choiceId: choice.id, success };
-    return engine.advance({ ...run, phase: "result", hull, supplies, focus, last: entry, log: [...run.log, entry] });
+    const x = rule.next ? rule.next(run.x, 3 * run.sector + run.node, skills.indexOf(choice.id), success) : run.x;
+    return engine.advance({ ...run, phase: "result", x, hull, supplies, focus, last: entry, log: [...run.log, entry] });
   }
 
   // Every way to leave a crossing. A repair costs two supplies and restores one hull.
@@ -68,14 +72,15 @@ function solver(role, { forecast = 0, training = "any", repairs = false, engine 
 
   // Every approach with its win chance and the weighted runs that follow it.
   function options(run) {
-    return engine.encounter(run).choices.map(choice => {
+    const open = choice => !rule.barred?.(run.x, 3 * run.sector + run.node, skills.indexOf(choice.id));
+    return engine.encounter(run).choices.filter(open).map(choice => {
       const check = engine.preview(run, choice.id), target = targetOf(run, check, choice.id);
       const results = [[true, 0], [false, 0], [true, 1], [false, 1]].map(([success, spent]) =>
         spent > run.focus ? null : settle(run, choice, check, success, run.focus - spent));
       const [hit, accept, rescued, wasted] = results.map(next => next ? value(next) : 0);
       const weights = [passChance(check.pool, target), 0, 0, 0];
       for (let total = check.pool; total < target; total++) {
-        const weight = passChance(check.pool, total) - passChance(check.pool, total + 1), chance = rescues[target - total];
+        const weight = passChance(check.pool, total) - passChance(check.pool, total + 1), chance = rescues[target - total] || 0;
         if (run.focus && chance * rescued + (1 - chance) * wasted > accept) {
           weights[2] += weight * chance;
           weights[3] += weight * (1 - chance);
@@ -92,8 +97,9 @@ function solver(role, { forecast = 0, training = "any", repairs = false, engine 
     const key = keyOf(run);
     if (!values.has(key)) {
       if (run.phase === "upgrade") reachable.push(run);
-      values.set(key, Math.max(...(run.phase === "upgrade"
-        ? departures(run).map(item => value(item.next)) : options(run).map(option => option.value))));
+      const shown = run.phase === "upgrade" && rule.reveal ? rule.reveal(3 * run.sector + 3, run.x) : [[1, run.x]];
+      values.set(key, shown.reduce((sum, [chance, x]) => sum + chance * Math.max(...(run.phase === "upgrade"
+        ? departures({ ...run, x }).map(item => value(item.next)) : options(run).map(option => option.value))), 0));
     }
     return values.get(key);
   }
