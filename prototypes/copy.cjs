@@ -5,7 +5,7 @@
 // has its own rules version, save slot, commit journal and sound settings, so it
 // can neither read nor write a real expedition.
 
-const { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } = require("node:fs");
+const { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = file => readFileSync(path.join(root, file), "utf8").replaceAll("\r\n", "\n");
@@ -18,6 +18,8 @@ function replace(text, edits, file) {
   }
   return text;
 }
+
+const banner = '<p class="playtest">';
 
 // own is the name that every save, journal and setting of this copy starts with.
 function separate(version, own) {
@@ -39,7 +41,7 @@ function separate(version, own) {
       ["journal(() => window.indexedDB)", `journal(() => window.indexedDB, "${own}")`]
     ],
     "index.html": [
-      ["<body>", `<body>\n  <p class="playtest">Playtest copy. Your real expedition is saved elsewhere.</p>`]
+      ["<body>", `<body>\n  ${banner}Playtest copy. Your real expedition is saved elsewhere.</p>`]
     ],
     "styles.css": [
       [".save-alert { margin-bottom", ".playtest { margin: 0; padding: 6px 16px; background: #ffa56b; color: #101313; text-align: center; font-size: 13px; }\n.save-alert { margin-bottom"]
@@ -58,8 +60,12 @@ function edit(version, own, rules) {
 const releaseFiles = () => read("server.cjs").match(/releaseFiles = new Set\(\[([^\]]*)\]\)/)[1].match(/[^"\s,]+/g);
 
 function write(changed, folder) {
-  if (existsSync(folder) && realpathSync.native(folder) === realpathSync.native(root))
-    throw new Error("That is the game's own folder. A playtest copy would overwrite the game.");
+  // An unset shell variable arrives as "", which would mean the current folder.
+  if (!folder) throw new Error("Name a folder for the playtest copy.");
+  // The game's own folder has many spellings, but its page never has the banner.
+  const page = path.join(folder, "index.html");
+  if (existsSync(page) && !readFileSync(page, "utf8").includes(banner))
+    throw new Error(`${folder} holds a page that is not a playtest copy. Choose another folder, so that nothing is overwritten.`);
   for (const file of [...releaseFiles(), "server.cjs"]) {
     const target = path.join(folder, file);
     mkdirSync(path.dirname(target), { recursive: true });

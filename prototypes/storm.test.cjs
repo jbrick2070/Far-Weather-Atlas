@@ -2,11 +2,14 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const shipping = require("../game.js");
 const { solve, rules } = require("../tools/balance/training.cjs");
 const { load, exact, fly, finalChance, lessons, dice } = require("../tools/playtest/virtual.cjs");
-const { kinds, sources } = require("./storm.cjs");
+const { kinds, sources, build } = require("./storm.cjs");
 const { write } = require("./copy.cjs");
 const skills = ["pilot", "rigger", "listener"];
 const rule = name => rules.find(entry => entry[0] === name)[1];
@@ -120,11 +123,27 @@ for (const kind of Object.keys(kinds)) {
   });
 }
 
-test("the builder never writes over the game", () => {
+test("the builder never writes over the game or another page", t => {
   // No changed files here, so a missing guard could not damage anything.
-  for (const folder of ["..", "../prototypes/.."]) assert.throws(() => write({}, path.join(__dirname, folder)), /own folder/);
+  for (const folder of ["..", "../prototypes/.."]) assert.throws(() => write({}, path.join(__dirname, folder)), /not a playtest copy/);
+  const folder = mkdtempSync(path.join(tmpdir(), "far-weather-copy-")), page = path.join(folder, "index.html");
+  t.after(() => rmSync(folder, { recursive: true }));
+  // An unset shell variable reaches the command as an empty name.
+  for (const [script, copy] of [["storm.cjs", "storm"], ["forecast.cjs", "3"]]) {
+    const { status, stderr } = spawnSync(process.execPath, [path.join(__dirname, script), copy, ""], { cwd: folder, encoding: "utf8" });
+    assert.equal(status, 1);
+    assert.match(stderr, /Name a folder/);
+  }
+  assert.deepEqual(readdirSync(folder), []);
+  // An earlier copy may be replaced. Any other page stays.
+  writeFileSync(page, sources("storm")["index.html"]);
+  build("storm-crew", folder);
+  assert.equal(readFileSync(path.join(folder, "game.js"), "utf8"), sources("storm-crew")["game.js"]);
+  writeFileSync(page, "<h1>Mine</h1>");
+  assert.throws(() => build("storm", folder), /not a playtest copy/);
+  assert.equal(readFileSync(page, "utf8"), "<h1>Mine</h1>");
 });
 
 test("the builder refuses any other copy", () => {
-  for (const kind of ["calm", "constructor", undefined]) assert.throws(() => sources(kind), RangeError);
+  for (const kind of ["calm", "constructor", undefined]) for (const make of [sources, build]) assert.throws(() => make(kind), RangeError);
 });

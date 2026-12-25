@@ -182,7 +182,7 @@ ${crew ? `  // The low headset panel holds three lines, so its final check puts 
   return edit(version, ownName(kind), rules);
 }
 
-const build = (kind, folder = path.join(__dirname, "build", kind)) => write(sources(kind), folder);
+const build = (kind, folder) => write(sources(kind), folder ?? path.join(__dirname, "build", kind));
 
 if (require.main === module) {
   const [kind, folder] = process.argv.slice(2);
