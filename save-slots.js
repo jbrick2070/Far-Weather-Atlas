@@ -153,6 +153,8 @@
       reconcile();
     }
 
+    const view = () => [run, hold, status().kind, stored()]; // What the page shows
+
     // Read storage, then check it against the last commit. This tab is behind if it
     // has not seen that commit or holds a record that the commit replaced. Any other
     // difference was written later outside the journal, and storage is right.
@@ -169,7 +171,7 @@
     }
 
     function refresh() {
-      const before = [run, hold, status().kind, stored()];
+      const before = view();
       try {
         const number = Number(storage().getItem(counter));
         const raws = versions.map(version => storage().getItem(keys[version]));
@@ -186,7 +188,7 @@
           adopt(raws);
         }
       } catch { denied = true; }
-      return [run, hold, status().kind, stored()].some((now, i) => now !== before[i]);
+      return view().some((now, i) => now !== before[i]);
     }
 
     // Another tab's older record or number landed on top of the commit that this
@@ -275,11 +277,17 @@
     }
 
     refresh();
-    // Without a number, a commit from before this visit is history. Storage was
-    // cleared or first written by an older build since then.
-    turn(commit => { if (commit && !shown && Math.abs(opened - commit.at) > 1000) known = Math.max(known, commit.at); });
+    // After a crash, storage can be behind the journal. ready resolves to true if the
+    // journal changed what this visit shows. Without a number, a commit from before
+    // this visit is history. Storage was cleared or first written by an older build.
+    const ready = turn(commit => {
+      const before = view();
+      if (commit && !shown && Math.abs(opened - commit.at) > 1000) known = Math.max(known, commit.at);
+      else catchUp(commit);
+      return view().some((now, i) => now !== before[i]);
+    }).then(changed => changed === true);
     return {
-      get run() { return run; }, status, refresh, change, settle, resume,
+      get run() { return run; }, ready, status, refresh, change, settle, resume,
       owns: key => key === null || key === counter || Object.values(keys).includes(key)
     };
   }

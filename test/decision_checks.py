@@ -11,6 +11,12 @@ from browser_support import BROWSER_TIMEOUT, CAMPAIGN, GAME, LEGACY, MISSING_MUS
 NOTICE = "document.querySelector('#notice').textContent"
 
 
+PAGE_STATE = """() => ({title: document.querySelector('main h1')?.textContent, ready: document.readyState,
+  hidden: document.hidden, footer: document.querySelector('.console-footer')?.innerText,
+  missing: ['FallowGame', 'SaveSlots', 'FlightRecord', 'ExpeditionMusic', 'FallowVR'].filter(name => !window[name]),
+  storage: Object.fromEntries(Object.entries(localStorage).map(([key, value]) => [key, value.slice(0, 160)]))})"""
+
+
 @contextmanager
 def console(browser, *scripts, **options):
     """An isolated profile with fixed high dice. Tabs opened from it share its storage."""
@@ -20,16 +26,25 @@ def console(browser, *scripts, **options):
     context.add_init_script("Math.random = () => .95;")
     for script in scripts:
         context.add_init_script(script)
-    errors = []
+    errors, unloaded = [], []
 
     def tab():
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("requestfailed", lambda request: unloaded.append(f"{request.url[-60:]} {request.failure}"))
         page.goto(GAME, wait_until="load")
         return page
 
     try:
         yield context, tab
+    except Exception:
+        for page in context.pages:
+            try:
+                print("Page at the failure:", ascii(page.evaluate(PAGE_STATE)))
+            except Error as failure:
+                print("Page at the failure:", failure)
+        print("Page errors:", errors, "Not loaded:", unloaded)
+        raise
     finally:
         context.close()
     assert not errors, errors
@@ -215,6 +230,15 @@ def check_tab_race(browser):
         act(a, "advance")
         b.locator("[data-act^=roll]").first.wait_for()
         assert b.evaluate("document.activeElement.id") == "sound-button", "Focus moved although its control remained"
+        # A crash can lose the last writes to storage. The journal still has them.
+        earlier = a.evaluate("({...localStorage})")
+        act(a, "roll-listener")
+        a.evaluate("earlier => Object.entries(earlier).forEach(entry => localStorage.setItem(...entry))", earlier)
+        b.close()
+        a.reload()
+        a.locator(".result-panel").wait_for()
+        act(a, "advance")
+        assert len(saved(a)["log"]) == 2
     print("PASS one committed rescue in 10 two-tab races, spending first and accepting first")
 
 
@@ -431,11 +455,7 @@ def check_audio(browser):
             assert "Music" in button.inner_text() and button.bounding_box()["width"] > 24, (width, "The music button is blank")
             act(page, "music")
             assert page.evaluate("localStorage.getItem('far-weather-atlas.music.v1')") == "on", "Music did not turn on"
-            try:
-                message.get_by_text("could not load").wait_for()
-            except Error as failure:
-                raise AssertionError(page.evaluate("""() => ({player: typeof ExpeditionMusic, hidden: document.hidden,
-                  button: document.querySelector('#music-button').innerText, storage: {...localStorage}})""")) from failure
+            message.get_by_text("could not load").wait_for()
             assert "No music" in button.inner_text() and button.get_attribute("aria-pressed") is None
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
             act(page, "roll-pilot")

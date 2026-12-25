@@ -804,6 +804,7 @@
     }
     if (saves.owns(event.key) && saves.refresh()) showSavedRun();
   });
+  saves.ready.then(changed => { if (changed) showSavedRun("Your latest decision is loaded."); });
   document.querySelectorAll("[data-icon]").forEach(el=>{el.innerHTML = icon(el.dataset.icon);});
   async function describeVR() {
     const ready = await window.FallowVR?.supported();

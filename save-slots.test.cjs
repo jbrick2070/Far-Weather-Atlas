@@ -628,6 +628,31 @@ test("a tab that opens beside a first launch learns of it from the journal", asy
   assert.deepEqual(b.run, a.run);
 });
 
+test("a visit starts from the journal when storage lost the last decisions", async () => {
+  const box = device(), visit = commitQueue(), a = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  await a.change(a.run, roll("pilot", 1));
+  assert.equal(await tab(box, visit).ready, false, "Nothing to correct");
+  const behind = new Map(box.slots);
+  await a.change(a.run, rescue(true));
+  await a.change(a.run, game.advance);
+  // The browser stopped before storage reached the disk.
+  box.slots.clear();
+  for (const [key, raw] of behind) box.slots.set(key, raw);
+  const b = tab(box, visit);
+  assert.equal(b.run.phase, "rescue");
+  assert.equal(await b.ready, true);
+  assert.deepEqual(b.run, a.run);
+  assert.equal((await b.change(b.run, roll("pilot", 6))).status, "done");
+
+  // An outside write and a database that does not answer leave the visit as it is.
+  box.put(started("listener"));
+  const c = tab(box, visit);
+  assert.equal(await c.ready, false);
+  assert.equal(c.run.specialty, "listener");
+  assert.equal(await tab(box, async () => ({ status: "busy" })).ready, false);
+});
+
 test("the journal keeps only records that a late write could still bring back", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
   const visit = commitQueue(), a = tab(device(), visit), kept = [];
