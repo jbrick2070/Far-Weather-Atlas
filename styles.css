@@ -38,7 +38,7 @@ button svg, .icon { display: inline-block; width: 18px; height: 18px; flex: none
 .main-nav button:hover, .main-nav button[aria-current] { color: var(--text); }
 #music-button { white-space: nowrap; }
 #music-button[aria-pressed="true"] { color: var(--orange); }
-#music-button[aria-pressed="false"] span { opacity: .65; }
+#music-button[aria-pressed="false"] span:first-child { opacity: .65; }
 .main-nav button[aria-current]::after { position: absolute; content: ""; bottom: -1px; left: 0; right: 0; height: 2px; background: var(--orange); }
 .mast-actions { margin-left: auto; display: flex; gap: 14px; align-items: center; }
 .sound-button, .icon-btn { width: 37px; height: 37px; display: grid; place-items: center; color: var(--muted); border-radius: 3px; }
@@ -276,7 +276,7 @@ dialog::backdrop { background: #080b0bd9; }
 @media (max-width: 340px) {
   .main-nav { gap: 4px; flex-wrap: wrap; }
   .main-nav button { padding-inline: 0; font-size: 12px; }
-  #music-button span { display: none; }
+  #music-button span:first-child { display: none; }
 }
 @media (max-width: 360px) {
   .brand { flex: 1 1 0; min-width: 0; white-space: normal; }

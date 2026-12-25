@@ -1433,7 +1433,9 @@
           if (before !== screenKey) onScreenChange?.();
         }
         settling = true;
-        const outcome = button.run();
+        let outcome;
+        try { outcome = button.run(); }
+        catch (error) { settled(); throw error; } // One broken command cannot lock the console
         if (typeof outcome?.then === "function") outcome.then(settled,settled);
         else settled();
       }

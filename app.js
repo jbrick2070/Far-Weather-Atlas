@@ -425,7 +425,9 @@
     control.setAttribute("aria-pressed",String(sound));
     control.title = "Sound effects " + (sound ? "on" : "off");
     const musicButton = document.querySelector("#music-button");
-    musicButton.setAttribute("aria-pressed",String(music));
+    // "No music" states a problem. A pressed state would contradict it.
+    if (musicFailed) musicButton.removeAttribute("aria-pressed");
+    else musicButton.setAttribute("aria-pressed",String(music));
     musicButton.lastElementChild.textContent = musicFailed ? "No music" : "Music";
     musicButton.title = musicFailed ? "Expedition music could not load" : "Expedition music " + (music ? "on" : "off");
     document.querySelector("#music-status").textContent = musicFailed
@@ -660,7 +662,7 @@
   }
   // A decision consumes dice only after the save module confirms that the run
   // on screen is still the saved one. The headset waits for the same promise.
-  async function decide(work, launched = false) {
+  async function decide(work, {launched = false, restored = false} = {}) {
     if (deciding) return;
     deciding = true;
     screen.setAttribute("aria-busy","true");
@@ -678,7 +680,8 @@
     }
     state = saves.run;
     if (state !== outcome.run) { showSavedRun(); return; }
-    if (state) celebrate(launched);
+    if (restored) vrRoll = null;
+    else if (state) celebrate(launched);
     if (launched || !state) { closeDialog(); place = "deck"; }
     if (place === "saves") place = "deck";
     spendFocus = false;
@@ -736,10 +739,10 @@
       announce(spendFocus ? "Focus on. One extra die for this encounter." : "Focus off."); return;
     }
     if (id === "download") { downloadMedia(true); screen.focus({preventScroll:true}); return; }
-    if (id === "save-keep" || id === "save-discard") return decide(() => saves.settle(id === "save-keep"));
-    if (id === "save-resume") return decide(() => saves.resume());
+    if (id === "save-keep" || id === "save-discard") return decide(() => saves.settle(id === "save-keep"),{restored:true});
+    if (id === "save-resume") return decide(() => saves.resume(),{restored:true});
     const transition = transitionFor(id), seen = state, launch = id.startsWith("crew-");
-    if (transition) return decide(() => saves.change(seen,transition,{launch}),launch);
+    if (transition) return decide(() => saves.change(seen,transition,{launch}),{launched:launch});
   }
 
   // The second click of a double click can land on a command that the first one

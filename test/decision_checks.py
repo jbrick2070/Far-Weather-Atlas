@@ -68,6 +68,25 @@ def check_damaged_slots(browser):
         a.reload()
         assert a.locator(".result-panel").is_visible(), "The legacy result reverted after a reload"
 
+    # A resumed victory is a memory. It does not play its arrival again.
+    with console(browser) as (_, tab):
+        a = tab()
+        store(a, """game => {
+          let run = game.create('pilot', 1);
+          while (true) {
+            if (run.phase === 'upgrade') run = game.upgrade(run, 'pilot');
+            run = game.resolve(run, 'pilot', false, () => .95);
+            if (run.log.length === 9) return run;
+            run = game.advance(run);
+          }
+        }""", LEGACY)
+        a.evaluate("slot => localStorage.setItem(slot, 'damaged')", CAMPAIGN)
+        a.reload()
+        a.evaluate("""() => { window.victories = 0; const mark = ExpeditionMusic.markVictory;
+          ExpeditionMusic.markVictory = result => { victories++; mark(result); }; }""")
+        act(a, "save-resume")
+        assert a.locator(".result-panel").is_visible() and a.evaluate("victories") == 0
+
     with console(browser) as (_, tab):
         a = tab()
         store(a, "game => game.create('rigger', 1)", LEGACY)
@@ -394,7 +413,7 @@ def check_audio(browser):
         b.wait_for_function(f"({pressed})() === 'false,false'")
         b.locator(".hero").wait_for()
 
-    for width in (1366, 360):
+    for width in (1366, 360, 320):
         with console(browser, MISSING_MUSIC, viewport={"width": width, "height": 700}) as (_, tab):
             page = tab()
             store(page, "game => game.create('pilot', 2)")
@@ -404,20 +423,22 @@ def check_audio(browser):
             page.locator("main h1", has_text="The Silent Buoy").wait_for()
             page.wait_for_timeout(50)
             assert message.inner_text() == "" and message.bounding_box()["height"] == 0
+            assert "Music" in button.inner_text() and button.bounding_box()["width"] > 24, (width, "The music button is blank")
             act(page, "music")
-            assert button.get_attribute("aria-pressed") == "true", "Music did not turn on"
+            assert page.evaluate("localStorage.getItem('far-weather-atlas.music.v1')") == "on", "Music did not turn on"
             try:
                 message.get_by_text("could not load").wait_for()
             except Error as failure:
                 raise AssertionError(page.evaluate("""() => ({player: typeof ExpeditionMusic, hidden: document.hidden,
                   button: document.querySelector('#music-button').innerText, storage: {...localStorage}})""")) from failure
-            assert "No music" in button.inner_text() and button.get_attribute("aria-pressed") == "true"
+            assert "No music" in button.inner_text() and button.get_attribute("aria-pressed") is None
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
             act(page, "roll-pilot")
             assert page.locator(".result-panel").is_visible(), "Missing music blocked play"
             page.evaluate("localStorage.setItem('test.music', 'restored')")
             act(page, "music")
             assert message.inner_text() == "" and "No music" not in button.inner_text()
+            assert button.get_attribute("aria-pressed") == "false"
             act(page, "music")
             page.wait_for_function("window.playing === 'assets/three-note-phrase.mp3'")
             assert message.inner_text() == "", "A working retry still reported a failure"

@@ -210,7 +210,10 @@ def check_odds_page(browser):
             assert shown == heading, (where, shown)
             text = rig.page.locator(".result-panel").inner_text()
             check = rig.run("run => FlightRecord.pending(run)", run)
-            assert check["shortfall"] == shortfall and check["acceptDetail"] in text or check["stakes"] in text, (where, text)
+            assert check["shortfall"] == shortfall, (where, check)
+            costs = [check["acceptDetail"]] if check["endsOnMiss"] else [check["stakes"], "accept the miss and keep it."]
+            for part in costs:
+                assert part in text, (where, part, text)
             if check["endsOnMiss"]:
                 assert rig.page.locator(".result-panel .loss").first.inner_text() == check["acceptDetail"], where
             assert rig.page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (where, "scrolls sideways")

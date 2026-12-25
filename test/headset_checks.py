@@ -216,6 +216,14 @@ def check_gaze_targets(browser):
     rig.run("vrTest.step(400); vrTest.step()")
     rig.label("No music")
     rig.check_approaches(expected_height=480)
+    # A command that throws is reported, and the next one still works.
+    rig.run("() => { ExpeditionMusic.enable = () => { throw Error('Broken command'); }; }")
+    rig.click(rig.label("No music"))
+    assert rig.errors == ["Broken command"], rig.errors
+    rig.errors.clear()
+    before = rig.view()["title"]
+    rig.click(rig.label("Guide"))
+    assert rig.view()["title"] != before, "A broken command locked the console"
     finish(rig)
     print("PASS separate dwell targets, an inactive cockpit under a system menu, and a missing-music label")
 
