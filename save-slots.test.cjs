@@ -529,7 +529,9 @@ async function busyTabs(seed, lag) {
 
 test("three busy tabs with late and reordered storage build every commit on the last one", async () => {
   let commits = 0;
-  for (const lag of [1, 2, 4, 7]) for (let seed = 1; seed <= 12; seed++) {
+  // In the larger seeds an older record or number lands last, and only the repair removes it.
+  const larger = { 1: [], 2: [60, 229, 347], 4: [41, 55, 223], 7: [269, 330, 464] };
+  for (const lag of [1, 2, 4, 7]) for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...larger[lag]]) {
     try { commits += await busyTabs(seed, lag); }
     catch (error) { error.message = `Seed ${seed}, lag ${lag}: ${error.message}`; throw error; }
   }
@@ -705,6 +707,14 @@ test("a number or a commit that makes no sense is ignored", async () => {
       assert.equal((await a.change(a.run, roll("pilot", 6))).status, "done", JSON.stringify(commit));
       assert.ok(Number(box.slots.get(counter)) < 2e15);
     }
+  }
+  for (const replaced of [undefined, "abc", [1, null, {}, { raws: [] }]]) {
+    const box = device(), visit = commitQueue(), a = tab(box, visit);
+    await a.change(null, () => started(), { launch: true });
+    visit.put({ ...visit.latest(), replaced });
+    box.put(started("listener"));
+    a.refresh();
+    assert.equal((await a.change(a.run, roll("listener", 6))).status, "done");
   }
 });
 

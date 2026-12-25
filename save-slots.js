@@ -112,7 +112,9 @@
     const opened = Date.now();
     // Each turn gets the last commit, or null if the journal has none that makes sense.
     const isCommit = commit => Number.isSafeInteger(commit?.at) && commit.raws?.length === versions.length;
-    const turn = work => visit((commit, record) => work(isCommit(commit) ? commit : null, record));
+    const history = commit => Array.isArray(commit.replaced) ? commit.replaced.filter(isCommit) : [];
+    const turn = work => visit((commit, record) =>
+      work(isCommit(commit) ? { ...commit, replaced: history(commit) } : null, record));
     const contents = () => versions.map(version => slots[version].raw);
 
     function parse(raw, version) {
@@ -164,7 +166,7 @@
       // Storage and the journal agree on a lower number. Both were cleared, and the clock was set back.
       if (commit.at < known && commit.at === shown) known = 0;
       if (commit.at < known) return;
-      replaced = commit.replaced || [];
+      replaced = commit.replaced;
       if (commit.at === known && !isBehind(contents(), commit.raws)) return;
       known = floor = commit.at;
       adopt(commit.raws);
@@ -225,7 +227,7 @@
         storage().setItem(counter, String(at));
         shown = known = floor = mine = at;
         // The last commit always counts, because the clock can jump between two commits.
-        replaced = (commit ? [{ raws: commit.raws, at: commit.at }, ...commit.replaced || []] : [])
+        replaced = (commit ? [{ raws: commit.raws, at: commit.at }, ...commit.replaced] : [])
           .filter((old, i) => !i || at - old.at < overlap).slice(0, 24);
         record({ raws: contents(), at, replaced });
       } catch { floor = shown; } // The save is whole. Other tabs read it as an outside write.
