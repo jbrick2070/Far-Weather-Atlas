@@ -720,6 +720,32 @@ test("a visit starts from the journal when storage lost the last decisions", asy
   assert.equal(await tab(box, async () => ({ status: "busy" })).ready, false);
 });
 
+test("a decision made while a tab waits for its database is not old history", async t => {
+  const clock = clocks(t);
+  // Neither an empty device nor a save from an older build has a commit number.
+  // During the wait, the clock may be set forward before the decision or back after it.
+  for (const saved of [null, game.roll(started(), "pilot", face(1))]) for (const [before, after] of [[0, 0], [36e5, 0], [0, -36e5]]) {
+    const box = device(), visit = commitQueue(), launch = !saved;
+    if (saved) box.put(saved);
+    const a = tab(box, visit);
+    await a.ready;
+    let connect;
+    const connected = new Promise(resolve => { connect = resolve; });
+    const b = tab(processView(box), async work => { await connected; return visit(work); });
+    clock.pass(1500);
+    clock.turn(before);
+    await a.change(a.run, launch ? () => started() : rescue(true), { launch });
+    clock.turn(after);
+    clock.pass(1500);
+    const second = b.change(b.run, noDraw, { launch });
+    connect();
+    assert.equal((await second).status, "stale");
+    assert.equal(await b.ready, true);
+    assert.deepEqual(b.run, a.run);
+    assert.deepEqual(box.saved(2), a.run);
+  }
+});
+
 test("the journal keeps only records that a late write could still bring back", async t => {
   const clock = clocks(t);
   const visit = commitQueue(), a = tab(device(), visit), kept = [];
@@ -869,10 +895,13 @@ test("the journal never revives a cleared run or outranks a later outside write"
   const c = tab(box, visit);
   assert.equal((await c.change(c.run, game.advance)).status, "done");
   assert.equal(c.run.log.length, 1);
-  box.slots.clear();
-  visit.age(60_000);
-  const d = tab(box, visit);
-  assert.equal((await d.change(null, () => started("rigger"), { launch: true })).status, "done");
+  // If the clock was set back, the last commit is dated in the future.
+  for (const age of [60_000, -60_000]) {
+    box.slots.clear();
+    visit.age(age);
+    const d = tab(box, visit);
+    assert.equal((await d.change(null, () => started("rigger"), { launch: true })).status, "done", `Aged ${age} ms`);
+  }
 });
 
 // The parts of IndexedDB that the journal uses.

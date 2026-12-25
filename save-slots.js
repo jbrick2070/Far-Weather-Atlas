@@ -114,7 +114,7 @@
     // Does storage hold this state, apart from records that it has just replaced?
     const isBehind = (raws, latest) => recent() && raws.every((raw, i) =>
       raw === latest[i] || replaced.some(commit => commit.raws[i] === raw));
-    const opened = Date.now();
+    const opened = Date.now(), began = performance.now();
     // Each turn gets the last commit, or null if the journal has none that makes sense.
     const isCommit = commit => Number.isSafeInteger(commit?.at) && commit.raws?.length === versions.length;
     const history = commit => Array.isArray(commit.replaced) ? commit.replaced.filter(isCommit) : [];
@@ -291,9 +291,14 @@
     // After a crash, storage can be behind the journal. ready resolves to true if the
     // journal changed what this visit shows. Without a number, a commit from before
     // this visit is history. Storage was cleared or first written by an older build.
+    // So is a commit dated later than now, because the clock was set back. Any other
+    // commit is news, even if this tab waited seconds for its database. Setting the
+    // clock back during that wait does not make now earlier.
+    const now = () => Math.max(Date.now(), opened + performance.now() - began);
+    const isHistory = commit => !shown && (commit.at < opened - 1000 || commit.at > now() + 1000);
     const ready = turn(commit => {
       const before = view();
-      if (commit && !shown && Math.abs(opened - commit.at) > 1000) learn(Math.max(known, commit.at));
+      if (commit && isHistory(commit)) learn(Math.max(known, commit.at));
       else catchUp(commit);
       return view().some((now, i) => now !== before[i]);
     }).then(changed => changed === true);
