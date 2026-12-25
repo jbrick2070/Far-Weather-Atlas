@@ -121,7 +121,7 @@ Each reviewer ran read-only through Antigravity CLI on an exported copy with the
 | --- | --- | --- | --- |
 | Gemini Neon XHigh (`gemini-4-neon-xhigh`) | Gameplay, balance, text | Ready after fixes | 7. Six accepted, one accepted in part |
 | Claude Opus 5.5 High (`claude-opus-5-5-high`) | Architecture, correctness | Ready after fixes | 5 and two questions. All accepted, one in part |
-| Claude Opus 5.5 High, three more passes | `save-slots.js` after each change | Ready after fixes | 5, 3 and 1. Eight accepted. One is a known limit |
+| Claude Opus 5.5 High, three more passes | `save-slots.js` after each change | Ready after fixes | 5, 3 and 1. Seven fixed. Two are known limits |
 | Claude Sonnet 5.5 High (`claude-sonnet-5-5-high`) | The complete diff in two halves | Ready after fixes | 11 and seven questions. Ten accepted, one in part. Two questions led to fixes |
 | Claude Sonnet 5.5 High, three more passes | Every change since, up to `ae5ed20` | Ready after fixes | 4, 5 and 2. Eight accepted, one rejected, two needed no change |
 
@@ -144,7 +144,7 @@ Rejected:
 
 ## Tests run
 
-On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. Only this report changed after it.
+On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. Only this report changed after it. The clean-export run was repeated with the same result at `67263ba`.
 
 | Command | Result |
 | --- | --- |
@@ -158,7 +158,7 @@ On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. O
 
 At `4980e98`, 27 unit tests and 12 browser groups passed.
 
-**An unexplained failure.** The `audio` check failed in two of the seven full release runs, at `5eb2f9b` and `e0b74ad`. In the second one, a page that reloaded straight after the test had written a save did not show that expedition. It passed in 177 repeats at `ae5ed20` and in every run since. The test writes to `localStorage` directly, without the journal. The game's own decisions are also in the journal, and a visit now starts from there. If the check fails again, it prints the page, its storage and any file that did not load.
+**An unexplained failure.** The `audio` check failed in two of the eight full release runs, at `5eb2f9b` and `e0b74ad`. In the second one, a page that reloaded straight after the test had written a save did not show that expedition. It passed in 177 repeats at `ae5ed20` and in every run since. The test writes to `localStorage` directly, without the journal. The game's own decisions are also in the journal, and a visit now starts from there. If the check fails again, it prints the page, its storage and any file that did not load.
 
 A third release run, at `439aeec`, failed because a check rolled real dice. All page checks now use fixed dice.
 
@@ -167,7 +167,7 @@ A third release run, at `439aeec`, failed because a check rolled real dice. All 
 These ran once from scripts that are not in the repository. No committed test repeats them.
 
 - **Old saves.** Engines exported from `86b4c1e`, `ecc6675` and `4980e98` played 78,989 states, and the current engine restored each one. The committed tests cover a smaller frozen set in `test/fixtures`.
-- **Tabs.** The 250 handovers above, the three-tab runs under heavy load, and the 1.86 million commits in the random model at `ae5ed20`. The three-tab runs predate the last save changes.
+- **Tabs.** The 250 handovers above, the three-tab runs under heavy load, and the 1.86 million commits in the random model at `ae5ed20`. The three-tab run was repeated on the final code under load. It made 101,682 commits in 68 rounds and lost none.
 - **R8.** The six buffers were exported before and after the move and compared byte by byte.
 - **R7.** Every reachable miss was enumerated to find the eight extra approaches.
 - **Memory.** Three rounds of forced garbage collection and simulated memory pressure after the server had stopped.
@@ -179,12 +179,14 @@ These ran once from scripts that are not in the repository. No committed test re
 - **Two tabs.** An older build does not use the journal, and neither does a browser without IndexedDB. Such tabs can still settle one check twice. The game keeps this tab's copy and asks which to keep. Two records with the same specialty whose first check used different dice look like a new expedition, and the newer one is shown. When tabs decide within milliseconds of each other, one can briefly show the older record. Its next choice is refused, and it then shows the right one. For five seconds after a commit, a restart in an older build that writes the same bytes as the record before it is undone. If the clock was set back since that commit, the five seconds start when a tab opens. A tab that missed a restart asks which run to keep if the new expedition has the same specialty and rolled the same first check.
 - **A tab that closes at the wrong moment.** Only the tab that made a commit puts it back if an older write lands on top. If two tabs decide within milliseconds, their writes change places, and the later tab closes at once, the older record stays. Another tab still corrects it if it decides within five seconds. After that, the later decision is lost. The same applies to a tab that opens in the moment after the clock is moved forward.
 - **A crash during the first launch.** If the browser dies before its first save reaches the disk, that expedition is gone. The journal may still have it, but an empty device looks the same as one that the player has cleared.
+- **Sleep.** The five seconds may stand still while a computer sleeps. A tab that committed just before would then still treat a matching outside write as old right after it wakes. This was not tested.
+- **Node versions.** Everything ran on Node 25.9. The README asks for Node 18 to serve the game and Node 22 to test it. Neither version was tried.
 - **Art tools.** The Blender builders were not run. Only the geometry exporter was.
 - **Line links** in the review and both sprint plans describe `4980e98`.
 
 ## Commits
 
-`main` is the only branch, with no stashes or extra worktrees. Nothing was pushed. The commit that completes this report follows the list.
+`main` is the only branch, with no stashes or extra worktrees. Nothing was pushed, and `main` is 50 commits ahead of `origin/main`. Three of those are older than this work. The two commits that complete this report follow the list.
 
 | Commit | Change |
 | --- | --- |
