@@ -76,6 +76,6 @@ The [implementation report](docs/review/IMPLEMENTATION-REPORT.md) covers the cur
 | `app.js`, `vr.js` | The page and the seated cockpit |
 | `tools/balance` | Independent dice and campaign models. `experiments.cjs` and `training.cjs` there measure rules that the game does not have |
 | `docs/review/TRAINING.md` | Why training your starting skill always wins, and a storm forecast that could change that |
-| `prototypes` | Playtest copies with an experimental rule and their own saves. The game never loads them |
-| `docs/review/PLAYTEST.md` | A comprehension test with two fixed flights. Nobody has run it yet |
+| `prototypes` | Playtest copies with an experimental rule and their own saves. `node tools/playtest/serve.cjs` starts them. The game never loads them |
+| `docs/review/PLAYTEST.md` | Tests for real players, with fixed flights and the playtest copies. Nobody has run them yet |
 | `docs/review/HEADSET.md` | A checklist for a session on a real headset. Nobody has run it yet |

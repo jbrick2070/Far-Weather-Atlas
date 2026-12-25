@@ -48,6 +48,22 @@ test("the first crossing asks a Pilot for different training in different storms
 
 // A player who compares the final odds after both lessons plays the forecast alone
 // perfectly. Crew help still to be earned is what such a player cannot see.
+test("the chance on the screen misleads a third of first lessons", () => {
+  for (const [name, least, most] of [["Storm forecast 60 / 40 / clear", 7, 10.5], ["50 / 30 / 20 with crew help, final target 18", 4, 6.5]]) {
+    const rule = rules.find(entry => entry[0] === name)[1];
+    let misled = 0, total = 0;
+    for (const { run, weight, lessons } of solve(0, rule).crossings()) {
+      if (run.turn !== 3) continue;
+      const values = lessons.map(lesson => lesson.value), loss = 100 * (Math.max(...values) - values[thumbs["highest chance shown"](run, 0, rule)]);
+      total += weight;
+      if (loss < 1) continue;
+      misled += weight;
+      assert.ok(loss >= least && loss <= most, `${name} ${loss}`);
+    }
+    assert.ok(Math.abs(misled / total - 1 / 3) < .01, `${name} ${misled / total}`);
+  }
+});
+
 test("adding up the odds solves the forecast alone but not the one with crew help", () => {
   const cost = (start, rule) => solve(start, rule).value - solve(start, rule, { training: thumbs["best finish after both lessons"] }).value;
   assert.ok(cost(1, forecast) < .0001);

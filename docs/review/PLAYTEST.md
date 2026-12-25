@@ -1,6 +1,8 @@
 # Playtest script
 
-**Nobody has run this yet.** It covers F5 in [FEATURES.md](FEATURES.md): can new players read a check, and does the Paper Forecast idea give them a real training choice? The measurements behind the second part are in [IMPLEMENTATION-REPORT.md](IMPLEMENTATION-REPORT.md).
+**Nobody has run this yet.** Parts 1 and 2 cover F5 in [FEATURES.md](FEATURES.md): can new players read a check, and does the Paper Forecast idea give them a real training choice? Part 3 asks the second question about the storm. The measurements are in [IMPLEMENTATION-REPORT.md](IMPLEMENTATION-REPORT.md) for part 2 and [TRAINING.md](TRAINING.md) for part 3.
+
+To try the storm yourself, start the playtest as below and choose **Storm forecast** on its first page. The numbers in part 3 give away the answers, so play first.
 
 ## Players and set-up
 
@@ -71,6 +73,48 @@ Before the first flight, say: "There is no right answer, and choosing the same t
 
 If players train the same way in both skiffs, the rule has not made the state of the flight matter. The model already predicts this for best play. Six players can show misunderstanding, not balance.
 
+## Part 3 · Does the storm change training?
+
+Use players who have not done part 2, or do part 3 on another day. Everyone plays the simple copy, **Part 3, storm forecast**.
+
+Both flights stop at the first crossing. A Pilot has passed every check and holds the ferry's sketch. Only the storm is different. In `own` it is likeliest over the Pilot's relay, and in `clear` it will miss the Pilot's relay.
+
+Before the first flight, say: "There is no right answer, and choosing the same thing twice is fine." Before each first choice, ask what the storm will do, what the player will train and why. Write down only this first lesson. Let them finish the first flight, then load the second.
+
+| | | First flight | What will the storm do? | First lesson in own | Reason | First lesson in clear | Reason |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Player 1 | New | own | | | | | |
+| Player 2 | New | clear | | | | | |
+| Player 3 | New | own | | | | | |
+| Player 4 | Returning | clear | | | | | |
+| Player 5 | Returning | own | | | | | |
+| Player 6 | Returning | clear | | | | | |
+
+**Pass, decided before anyone plays:** at least four of the six say that the storm raises one skill's final target, choose a different first lesson in the two flights, and give the storm as their reason.
+
+After the last flight, ask three more questions. The answers do not count towards the pass.
+
+1. Was either training choice hard? Which one?
+2. If the storm hit a skill you had trained, how did that feel?
+3. Would you start another expedition now?
+
+This is what each first lesson leads to, in percent:
+
+| | Pilot | Rigger | Listener |
+| --- | ---: | ---: | ---: |
+| `own`: storm forecast | 60 | 40 | clear |
+| `own`: final chance on the screen, clear / stormed | 38 / 4 | 23 / 2 | 12 |
+| `own`: flights won | 72 | **77** | 70 |
+| `clear`: storm forecast | clear | 60 | 40 |
+| `clear`: final chance on the screen, clear / stormed | 38 | 23 / 2 | 12 / 1 |
+| `clear`: flights won | **91** | 75 | 70 |
+
+"Flights won" is for a player who takes the best chance on the screen from then on. The screen cannot count the second lesson. A player who weighs its two chances by the forecast trains Pilot in both flights, and has read the screen correctly. If several do, the screen needs work, not the players.
+
+**Leave the crew-help copy out of this test.** It is there to try. For a player who takes the best chance on the screen, the starting skill is always its best first lesson, so the result would say little.
+
 ## What to do with the result
 
-Keep the current rules unless a copy passes Part 2. If both do, take the 3-point copy, which changes less. Adopting the rule would need its own permanent rules version. Existing expeditions would finish under the rules they started with.
+Part 3 can only show whether the storm deserves more work. A storm would need everything that [TRAINING.md](TRAINING.md) lists under "Before it could go in".
+
+For the Paper Forecast, keep the current rules unless a copy passes Part 2. If both do, take the 3-point copy, which changes less. Adopting the rule would need its own permanent rules version. Existing expeditions would finish under the rules they started with.

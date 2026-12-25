@@ -2,7 +2,9 @@
 
 **24 December 2026 · Nothing here is in the game**
 
-Training your starting skill is always the best choice today. I measured ten new rules outside the game. The one to try first is **a storm forecast**: it makes the right training depend on the flight. It is still easy to master. A player who learns one sentence plays it almost perfectly. No person has played it yet.
+Training your starting skill is always the best choice today. I measured ten new rules outside the game. The one to try first is **a storm forecast**: it makes the right training depend on the flight. It is still easy to master. A player who learns one sentence plays it almost perfectly.
+
+Two playtest copies now have the storm, one of them with crew help. Virtual players have flown both. No person has.
 
 ## Why training is on autopilot
 
@@ -64,29 +66,58 @@ I set marks 1 to 5 before measuring anything. I added mark 6 after the first res
 
 The 60 / 40 forecast passes marks 1 to 5 at every nearby setting I tried: the storm at 7, 8 or 9, a final target of 15, 16 or 17, ferry help of 1, 2 or 3, and odds of 50 / 50 or 70 / 30. If the storm closes a relay completely, it fails mark 4 as well.
 
-`node tools/balance/training.cjs` repeats this table in about a minute, and the tests check the one before it. For each rule, a second solver that steps the shipping engine gives the same win rates for best play within 1e-10. It does not check the plain player or the rules of thumb.
+`node tools/balance/training.cjs` repeats this table in one to three minutes, and the tests check the one before it. For each rule, a second solver that steps the shipping engine gives the same win rates for best play within 1e-10. It does not check the plain player or the rules of thumb.
 
 ## The deeper version
 
-The last two rows add crew help. A pass at the ferry, The Pressure Line or The Paper Forecast takes 2 off the final target for the other two skills, and this replaces the ferry's own discount.
+The last two rows add crew help. A pass at the ferry, The Pressure Line or The Paper Forecast takes 2 off the final target for the other two skills, and this replaces the ferry's own discount. The storm adds 7 instead of 8. The final target is 19 in the first of these rows and 18 in the second, which is the one in the playtest copy.
 
 - **What it adds:** the approach matters at The Pressure Line and The Paper Forecast too. With a final target of 18 it is worth 1 to 2 points at each. None of the seven rules of thumb plays it perfectly.
 - **What it costs:** it is a second new rule to explain, and it is harsher on plain play. With a target of 18 a plain player wins 77 to 79%, against 86% today and 80 to 82% with the forecast alone.
 
-I would test the simple forecast first. If players see through it quickly, this is the next step.
+I would test the simple forecast first. The virtual players below show that crew help needs another round of design before it is worth testing with people.
+
+## The playtest copies
+
+`node tools/playtest/serve.cjs` starts both. [prototypes/storm.cjs](../../prototypes/storm.cjs) makes them from the shipping files. Each copy has its own rules version and its own saves. A save keeps the forecast and the landing, so loading it never rolls the storm again.
+
+I sent five kinds of virtual player through each copy, 20,000 flights for each starting skill. They use only what the screen shows. The ranges are for the three starts.
+
+| Player | Simple forecast wins | With crew help |
+| --- | --- | --- |
+| Perfect play, exact | 84.2 to 84.9 | 87.4 to 87.7 |
+| Trains the best chance on the screen, weighing the storm by its forecast | 80.3 to 81.6 | 76.6 to 79.0 |
+| The same, but ignores the forecast until the storm lands | 78.3 to 80.1 | 76.6 to 79.0 |
+| Trains the safer of the starting skill and the ones the ferry helped | 81.0 to 83.6 | 70.4 to 77.8 |
+| Always trains the starting skill | 72.6 to 72.8 | 67.4 to 68.2 |
+| Trains at random | 59.1 to 61.5 | 61.0 to 65.9 |
+
+All but the first take the best chance at every check. A second program played 135 whole flights in each copy by reading the page in a browser. It weighed the storm by its forecast and won 81% in the simple copy and 76% with crew help.
+
+The model and the flights showed three more things:
+
+- **Crew help does not yet give most players a first choice.** If you take the best chance at every check, your starting skill is always the best first lesson, whatever the forecast says. Another lesson pays only with near-perfect play afterwards. Ignoring the forecast costs such a player nothing.
+- **The simple copy does give them one.** With a likely storm over the Pilot's own relay, training Rigger first wins 77% and training Pilot 72%. With the Pilot's relay clear, Pilot wins 91% and Rigger 75%.
+- **The screen cannot count the second lesson.** Its best chance, weighed by the forecast, favours the wrong first lesson in a third of flights in the simple copy. With perfect play afterwards that costs 7 to 10 points. My first version showed only the weighed number. The copies now show the clear and the stormed chance apart, so the player has to judge.
+
+`node tools/playtest/virtual.cjs` repeats the table in about a minute, and `python test/storm_checks.py storm` repeats the flights on the page. `storm-crew` does the same for the other copy.
 
 ## What this does not show
 
 - **Whether it is fun.** The numbers show that the best choice changes. Only players can show that they notice and enjoy it.
-- **A deep choice.** This sentence comes within 0.001 points of perfect play with the simple forecast: of your starting skill and the one the ferry has helped, train the safer; without ferry help, train the safest. After the second crossing, train whatever shows the best chance. A new player has to work that out, and has to read the storm and the ferry to use it. After that it is a habit.
+- **A deep choice.** This sentence comes within 0.001 points of perfect play with the simple forecast, if every check and Focus choice is perfect too: of your starting skill and the one the ferry has helped, train the safer; without ferry help, train the safest. After the second crossing, train whatever shows the best chance. A new player has to work that out, and has to read the storm and the ferry to use it. After that it is a habit.
 - **A fair trap.** With perfect play nobody needs to roll against 24. That target only catches a player who ignored the storm or was unlucky at 40%. A playtest should ask how that feels.
-- **The right difficulty.** Best play wins about 4 to 6 points less than today. A player who always trains the starting skill falls from about 89 to about 78 to 80.
+- **The right difficulty.** With the simple forecast, best play wins about 4 to 6 points less than today. Always training the starting skill falls from about 89 to about 78 to 80 with perfect checks, and from about 86 to about 73 for a plain player.
 - **The other seven stops.** With the simple forecast they still hardly matter.
 
 ## Outside review
 
 Gemini 4 Neon reviewed the design and Claude Opus 5.5 the model, both through the CLI on a copy without names. Opus called it ready after small fixes. Neon called it not ready: it found the sentence above, and it would close the stormed relay instead of setting it to 24. Claude Sonnet 5.5 then checked the numbers and the code, and found rounding slips and claims that were too strong. I fixed the errors that they found and reran everything. The reviewers did not see those last fixes. I kept 24, because a closed relay costs a player who ignores the storm more than 14 points.
 
+**The playtest copies.** Neon reviewed them on a copy without names and called them ready after its fixes. It asked for the clear and stormed chances apart, for crew help to be explained at the first crossing, and for a part 3 that tests one copy with all six players. It also showed that crew help gives a plain player no first choice. I checked each point and made the changes. Neon has not seen them.
+
+The CLI's credits ran out before Claude Sonnet 5.5 could check the complete diff. A separate Claude Sonnet 5.6 agent did it instead, on the version with Neon's changes, and called it ready for a first playtest. It ran the engine and the virtual players, but no browser checks, and it did not repeat the results table. I fixed its six minor points.
+
 ## Before it could go in
 
-It would need a third rules version, so that every existing expedition finishes under its own rules. The save would have to keep the forecast and the relay that was hit. The final scene needs words for a relay under the storm. First comes a playtest copy, like the one for the Paper Forecast, and part 2 of [PLAYTEST.md](PLAYTEST.md) with this rule.
+It would need a third rules version, so that every existing expedition finishes under its own rules. The save would have to keep the forecast and the relay that was hit. The final scene needs words for a relay under the storm. First come people: part 3 of [PLAYTEST.md](PLAYTEST.md).
