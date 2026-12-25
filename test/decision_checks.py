@@ -111,6 +111,10 @@ def check_damaged_slots(browser):
         assert a.evaluate("slot => localStorage.getItem(slot)", CAMPAIGN) == "[]", "Play replaced damaged bytes"
         assert "not" not in a.locator(".console-footer").inner_text() and \
             "saved on this device" not in a.locator(".console-footer").inner_text()
+        # The question names the run that keeping this one would replace.
+        for skill in ("rigger", "pilot"):
+            b.evaluate("([slot, skill]) => localStorage.setItem(slot, JSON.stringify(FallowGame.create(skill, 2)))", [CAMPAIGN, skill])
+            a.locator(".save-alert", has_text=f"The save holds {skill.title()} · 0 of 9").wait_for()
         act(a, "save-keep")
         assert saved(a)["log"] and alert.count() == 0
         assert saved(a, LEGACY) == parked, "The parked legacy run changed"

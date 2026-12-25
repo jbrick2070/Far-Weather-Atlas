@@ -98,13 +98,21 @@
     // arrive in order, so the number shows how far localStorage has come. Writes
     // from two tabs can still change places and leave an older record beside the
     // newest number. The journal therefore keeps the records that each commit
-    // has just replaced. A record found there is old. Any other is an outside write.
+    // has just replaced. For a moment, a record found there is old. Any other
+    // record, or the same one later, is an outside write.
     let shown = 0;         // The number that localStorage held at the last look
     let known = 0;         // The newest commit that this run already includes
     let floor = 0;         // Storage with a lower number is out of date
-    let replaced = [];     // Commits from the moment before the newest known one
-    const isOld = raws => replaced.some(commit => same(commit.raws, raws));
+    let mine = 0;          // The last commit that this tab wrote
+    let replaced = [];     // What that commit replaced, if this tab read it in the journal
+    const recent = () => Math.abs(Date.now() - known) < overlap;
+    // Does storage hold this state, apart from records that it has just replaced?
+    const isBehind = (raws, latest) => recent() && raws.every((raw, i) =>
+      raw === latest[i] || replaced.some(commit => commit.raws[i] === raw));
     const opened = Date.now();
+    // Each turn gets the last commit, or null if the journal has none that makes sense.
+    const isCommit = commit => Number.isSafeInteger(commit?.at) && commit.raws?.length === versions.length;
+    const turn = work => visit((commit, record) => work(isCommit(commit) ? commit : null, record));
     const contents = () => versions.map(version => slots[version].raw);
 
     function parse(raw, version) {
@@ -150,29 +158,50 @@
     // difference was written later outside the journal, and storage is right.
     function catchUp(commit) {
       refresh();
-      if (!(commit?.at >= known) || commit.raws?.length !== versions.length) return;
+      if (!commit) return;
+      // Storage and the journal agree on a lower number. Both were cleared, and the clock was set back.
+      if (commit.at < known && commit.at === shown) known = 0;
+      if (commit.at < known) return;
       replaced = commit.replaced || [];
-      if (commit.at === known && !isOld(contents())) return;
+      if (commit.at === known && !isBehind(contents(), commit.raws)) return;
       known = floor = commit.at;
       adopt(commit.raws);
     }
 
     function refresh() {
-      const before = [run, hold, status().kind];
+      const before = [run, hold, status().kind, stored()];
       try {
         const number = Number(storage().getItem(counter));
         const raws = versions.map(version => storage().getItem(keys[version]));
         denied = false;
-        if (!number && shown) floor = 0; // Storage was cleared
-        shown = Number.isSafeInteger(number) ? number : 0;
-        const swapped = shown === known && Date.now() - known < overlap && isOld(raws);
-        if (shown >= floor && !swapped) {
+        const valid = Number.isSafeInteger(number) && number > 0;
+        if (!valid && shown) floor = 0; // Storage was cleared
+        shown = valid ? number : 0;
+        if (shown < floor || (shown === known && isBehind(raws, contents()))) {
+          if (shown && mine === known && recent()) repair(raws);
+        } else {
+          if (shown > known) replaced = [];
           floor = shown;
           known = Math.max(known, shown);
           adopt(raws);
         }
       } catch { denied = true; }
-      return before[0] !== run || before[1] !== hold || before[2] !== status().kind;
+      return [run, hold, status().kind, stored()].some((now, i) => now !== before[i]);
+    }
+
+    // Another tab's older record or number landed on top of the commit that this
+    // tab just made. It would stay there, so the next visit would open it.
+    function repair(raws) {
+      try {
+        versions.forEach((version, i) => {
+          const { raw } = slots[version];
+          if (raw === raws[i]) return;
+          if (raw === null) storage().removeItem(keys[version]);
+          else storage().setItem(keys[version], raw);
+        });
+        if (shown !== known) storage().setItem(counter, String(known));
+        shown = known;
+      } catch { /* The next look tries again. */ }
     }
 
     function write(commit, record) {
@@ -187,21 +216,22 @@
           storage().removeItem(keys[version]);
           slots = { ...slots, [version]: { raw: null, run: null } };
         }
-        unsaved = denied = false;
+        unsaved = false;
       } catch { unsaved = true; return; }
       const at = Math.max(Date.now(), known + 1);
       try {
         storage().setItem(counter, String(at));
-        shown = known = floor = at;
+        shown = known = floor = mine = at;
+        // The last commit always counts, because the clock can jump between two commits.
         replaced = (commit ? [{ raws: commit.raws, at: commit.at }, ...commit.replaced || []] : [])
-          .filter(old => at - old.at < overlap && !same(old.raws, contents())).slice(0, 8);
+          .filter((old, i) => !i || at - old.at < overlap).slice(0, 24);
         record({ raws: contents(), at, replaced });
       } catch { floor = shown; } // The save is whole. Other tabs read it as an outside write.
     }
 
     // Apply a decision to the run the player saw, or reject it before any roll.
     function change(seen, transition, { launch = false } = {}) {
-      return visit((commit, record) => {
+      return turn((commit, record) => {
         const held = hold;
         catchUp(commit);
         if (run !== seen || (hold && hold !== held)) return { status: "stale" };
@@ -215,7 +245,7 @@
     // The player decides which copy survives. A record that changed while the
     // question was open is shown again before anything is replaced.
     function settle(keep) {
-      return visit((commit, record) => {
+      return turn((commit, record) => {
         const seen = slots;
         catchUp(commit);
         if (!hold || slots !== seen) return { status: "stale" };
@@ -227,7 +257,7 @@
     }
 
     function resume() {
-      return visit(commit => {
+      return turn(commit => {
         catchUp(commit);
         if (run || !parked()) return { status: "stale" };
         run = parked();
@@ -247,7 +277,7 @@
     refresh();
     // Without a number, a commit from before this visit is history. Storage was
     // cleared or first written by an older build since then.
-    visit(commit => { if (!shown && Math.abs(opened - commit?.at) > 1000) known = Math.max(known, commit.at); });
+    turn(commit => { if (commit && !shown && Math.abs(opened - commit.at) > 1000) known = Math.max(known, commit.at); });
     return {
       get run() { return run; }, status, refresh, change, settle, resume,
       owns: key => key === null || key === counter || Object.values(keys).includes(key)

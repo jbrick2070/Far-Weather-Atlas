@@ -43,6 +43,8 @@ function commitQueue() {
     return turn;
   }
   visit.hold = () => { let free; tail = new Promise(resolve => { free = resolve; }); return free; };
+  visit.put = commit => { latest = commit; };
+  visit.latest = () => latest;
   visit.age = ms => { latest = { ...latest, at: latest.at-ms }; };
   return visit;
 }
@@ -195,6 +197,11 @@ test("an older-format expedition that the player keeps is the one a reload shows
   assert.equal((await a.settle(true)).status, "done");
   assert.equal(a.status().kind, "saved");
   for (const view of [tab(box, visit), (b.refresh(), b)]) assert.deepEqual(view.run, kept);
+  // The declined record can land once more, in its own slot only.
+  box.put(started("rigger"));
+  a.refresh();
+  assert.deepEqual(a.run, kept);
+  assert.equal(box.slots.has(names[2]), false);
   assert.equal((await a.change(a.run, game.advance)).status, "done");
   assert.deepEqual(tab(box, visit).run, a.run);
 
@@ -383,20 +390,26 @@ test("late and out-of-order deliveries never take a tab back to a settled decisi
   await a.change(a.run, rescue(true));
   assert.equal((await b.change(b.run, noDraw)).status, "stale");
   assert.equal(b.run.phase, "result");
+  const writes = box.writes.length;
   while (view.waiting) {
     view.deliver(1);
     b.refresh();
     assert.equal(b.run.phase, "result", "An older write arrived later");
   }
+  assert.equal(box.writes.length, writes, "A tab that is only behind has nothing to repair");
   // Writes from two processes can also reach the device in the wrong order.
   const old = new Map(box.slots);
   await a.change(a.run, game.advance);
+  const newest = box.slots.get(counter);
   for (const [key, raw] of old) box.slots.set(key, raw);
+  const c = tab(box, visit);
+  assert.equal(c.run.phase, "result");
+  assert.equal((await c.change(c.run, noDraw)).status, "stale", "A new visit catches up before its first decision");
   a.refresh();
   assert.equal(a.run.phase, "encounter");
-  const c = tab(box, visit);
-  assert.equal((await c.change(c.run, noDraw)).status, "stale", "A new visit catches up before its first decision");
   assert.deepEqual(c.run, a.run);
+  assert.deepEqual(box.saved(2), a.run, "The tab that made the commit puts it back");
+  assert.equal(box.slots.get(counter), newest);
   assert.equal((await c.change(c.run, roll("pilot", 6))).status, "done");
   assert.equal(box.saved(2).log.length, 2);
 });
@@ -424,9 +437,11 @@ test("an older record beside the newest number cannot undo a commit", async () =
   }
 });
 
-// A repeatable random schedule. Every process has its own copy of storage. Writes
-// from one process arrive elsewhere in order, and writes from two can change
-// places. None is more than `lag` commits late.
+// A repeatable random schedule for tabs in separate processes, as Chrome runs them.
+// A tab sees its own write at once. The device takes writes from each tab in order,
+// but in any order between tabs, and passes them on to every tab in its own order.
+// A tab skips a write to a key while its own write to that key is on the way.
+// Nothing is more than `lag` commits late.
 async function busyTabs(seed, lag) {
   const random = () => {
     seed = seed + 0x6D2B79F5 | 0;
@@ -435,34 +450,43 @@ async function busyTabs(seed, lag) {
     return ((t ^ t >>> 14) >>> 0) / 2 ** 32;
   };
   const pick = list => list[Math.floor(random() * list.length)];
-  const visit = commitQueue(), views = [];
-  let commits = 0, launches = 0, last = null;
+  const visit = commitQueue(), device = new Map();
+  let tabs = [], commits = 0, launches = 0, last = null, writer = null;
   function openTab() {
-    const view = { copy: new Map(views[0]?.copy), queues: new Map() };
+    const tab = { copy: new Map(device), sent: [], arriving: [], pending: new Map() };
     const store = (key, raw) => {
-      view.copy.set(key, raw);
-      for (const other of views) if (other !== view) {
-        if (!other.queues.has(view)) other.queues.set(view, []);
-        other.queues.get(view).push({ key, raw, commits });
-      }
+      tab.copy.set(key, raw);
+      tab.pending.set(key, (tab.pending.get(key) || 0) + 1);
+      tab.sent.push({ key, raw, tab, commits });
     };
-    view.saves = open({ storage: () => ({ getItem: key => view.copy.get(key) ?? null, setItem: store }),
+    tab.saves = open({ storage: () => ({ getItem: key => tab.copy.get(key) ?? null, setItem: store }),
       restore: game.restore, visit });
-    views.push(view);
-    return view;
+    tabs.push(tab);
   }
-  const receive = (view, queue) => { const { key, raw } = queue.shift(); view.copy.set(key, raw); };
-  function deliver(view, count) {
+  function land(tab) {
+    const write = tab.sent.shift();
+    device.set(write.key, write.raw);
+    for (const other of tabs) other.arriving.push(write);
+  }
+  function hear(tab) {
+    const { key, raw, tab: source } = tab.arriving.shift(), pending = tab.pending.get(key) || 0;
+    if (source === tab) { tab.pending.set(key, pending - 1); return; }
+    if (pending || tab.copy.get(key) === raw) return;
+    tab.copy.set(key, raw);
+    tab.saves.refresh();
+  }
+  function deliver(count) {
     while (count-- > 0) {
-      const waiting = [...view.queues.values()].filter(queue => queue.length);
-      if (!waiting.length) return;
-      receive(view, pick(waiting));
-      if (random() < .7) view.saves.refresh();
+      const steps = tabs.flatMap(tab => [tab.sent.length && (() => land(tab)), tab.arriving.length && (() => hear(tab))]).filter(Boolean);
+      if (!steps.length) return false;
+      pick(steps)();
     }
+    return true;
   }
   function overdue() {
-    for (const view of views) for (const queue of view.queues.values())
-      while (queue.length && commits - queue[0].commits >= lag) receive(view, queue);
+    const late = queue => queue.length && commits - queue[0].commits >= lag;
+    for (const tab of tabs) while (late(tab.sent)) land(tab);
+    for (const tab of tabs) while (late(tab.arriving)) hear(tab);
   }
   const skill = () => pick(["pilot", "rigger"]), dice = () => pick([.05, .5, .95]);
   // Equal first rolls would make two expeditions look like one that forked.
@@ -473,31 +497,33 @@ async function busyTabs(seed, lag) {
     if (run.phase === "rescue") return seen => game.rescue(seen, random() < .5 && seen.focus > 0, dice);
     return seen => seen.phase === "upgrade" ? game.upgrade(seen, skill()) : game.advance(seen);
   }
-  openTab(); // The device itself, which any later tab starts from
-  const tabs = [openTab(), openTab(), openTab()];
+  for (let n = 0; n < 3; n++) openTab();
   for (let step = 0; step < 60; step++) {
     const turns = Array.from({ length: 1 + Math.floor(random() * 3) }, () => {
-      const { saves } = pick(tabs);
-      if (random() < .5) saves.refresh();
-      const next = decide(saves.run);
+      const { saves } = pick(tabs), next = decide(saves.run);
       const turn = saves.change(saves.run, seen => {
-        overdue();
         assert.deepEqual(seen, last, `Step ${step} built on an old run`);
         commits++;
+        writer = saves;
         return last = next(seen);
       });
-      if (random() < .4) deliver(pick(views), 1 + Math.floor(random() * 4));
+      deliver(Math.floor(random() * 5));
       return turn;
     });
     await Promise.all(turns);
-    for (const view of views) deliver(view, Math.floor(random() * 5));
+    overdue();
+    deliver(Math.floor(random() * 9));
     for (const { saves } of tabs) assert.equal(saves.status().kind, "saved", `Step ${step}`);
-    if (random() < .06) {
-      const closed = tabs.shift();
-      views.splice(views.indexOf(closed), 1);
-      tabs.push(openTab());
+    if (random() < .06 && tabs[0].saves !== writer) {
+      while (tabs[0].sent.length) land(tabs[0]);
+      tabs.shift();
+      openTab();
     }
   }
+  // Once every write has landed, storage and every tab hold the last commit.
+  while (deliver(1));
+  assert.deepEqual(JSON.parse(device.get(names[2])), last, "Storage ended on an older record");
+  for (const { saves } of tabs) assert.deepEqual(saves.run, last, "A tab ended on an older record");
   return commits;
 }
 
@@ -510,7 +536,7 @@ test("three busy tabs with late and reordered storage build every commit on the 
   assert.ok(commits > 1500, `Only ${commits} commits`);
 });
 
-test("a record that an older build writes later is never mistaken for an old commit", async t => {
+test("a record that an older build writes later is never mistaken for an old commit", async () => {
   const box = device(), visit = commitQueue();
   const a = tab(box, visit);
   await a.change(null, () => started(), { launch: true });
@@ -522,17 +548,154 @@ test("a record that an older build writes later is never mistaken for an old com
   assert.deepEqual(a.run, elsewhere);
   assert.equal((await a.change(a.run, game.advance)).status, "done");
   assert.equal(a.run.log.length, 2);
+});
 
-  // Its restart can even match an earlier launch, as long as that was not just now.
+test("an outside restart counts once late writes have had time to land", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  await a.change(a.run, () => started(), { launch: true });
-  const launch = box.slots.get(names[2]);
-  t.mock.timers.tick(5100);
+  // The restart writes the same bytes as an earlier launch.
+  for (const wait of [5100, -36e5]) {
+    const box = device(), visit = commitQueue(), a = tab(box, visit);
+    await a.change(null, () => started(), { launch: true });
+    const launch = box.slots.get(names[2]);
+    t.mock.timers.tick(200);
+    await a.change(a.run, roll("pilot", 6));
+    // Later, or after the clock was set back, a tab with an older build restarts.
+    t.mock.timers.setTime(Date.now() + wait);
+    box.slots.set(names[2], launch);
+    a.refresh();
+    assert.equal(a.run.log.length, 0);
+    assert.equal((await a.change(a.run, roll("rigger", 6))).status, "done", `After ${wait} ms`);
+  }
+});
+
+test("the tab that sees an older record land on its commit puts the commit back", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const box = device(), visit = commitQueue(), a = tab(box, visit), b = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  await a.change(a.run, roll("pilot", 1));
+  const older = box.slots.get(names[2]);
+  b.refresh();
+  await b.change(b.run, rescue(true));
+  box.slots.set(names[2], older);
+  box.writable = false;
+  assert.equal(b.refresh(), false);
+  assert.equal(b.status().kind, "saved");
+  box.writable = true;
+  b.refresh();
+  assert.deepEqual(box.saved(2), b.run);
+  t.mock.timers.tick(6000);
+  assert.deepEqual(tab(box, visit).run, b.run);
+});
+
+test("the question of which run to keep follows every change to the stored one", async () => {
+  const box = device(), visit = commitQueue();
+  box.put(started());
+  const a = tab(box, visit), b = tab(box, visit);
+  box.writable = false;
   await a.change(a.run, roll("pilot", 6));
-  box.slots.set(names[2], launch);
-  a.refresh();
-  assert.equal(a.run.log.length, 0);
+  box.writable = true;
+  await b.change(b.run, () => started("listener"), { launch: true });
+  assert.equal(a.refresh(), true);
+  assert.equal(a.status().kind, "conflict");
+  assert.equal(a.status().stored.specialty, "listener");
+  assert.equal(a.refresh(), false, "Nothing new to show");
+  await b.change(b.run, () => started("rigger"), { launch: true });
+  assert.equal(a.refresh(), true, "The question named an expedition that is gone");
+  assert.equal(a.status().stored.specialty, "rigger");
+});
+
+test("a decision waits when its run stops being the saved one", async () => {
+  const box = device(), visit = commitQueue(), a = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  box.slots.set(names[2], "{");
+  assert.equal((await a.change(a.run, noDraw)).status, "stale");
+  assert.equal(a.status().kind, "damaged");
+  // The player has seen the question by now, and may play on or start again.
   assert.equal((await a.change(a.run, roll("pilot", 6))).status, "done");
+  assert.equal(a.status().kind, "damaged");
+  await a.change(a.run, () => started("rigger"), { launch: true });
+  assert.equal(a.status().kind, "saved");
+  assert.deepEqual(box.saved(2), a.run);
+});
+
+test("a tab that opens beside a first launch learns of it from the journal", async () => {
+  const box = device(), visit = commitQueue(), a = tab(box, visit);
+  const view = processView(box);
+  await a.change(null, () => started(), { launch: true });
+  const b = tab(view, visit);
+  assert.equal(b.run, null);
+  assert.equal((await b.change(null, noDraw, { launch: true })).status, "stale");
+  assert.deepEqual(b.run, a.run);
+});
+
+test("the journal keeps only records that a late write could still bring back", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const visit = commitQueue(), a = tab(device(), visit), kept = [];
+  await a.change(null, () => started(), { launch: true });
+  for (const pause of [6000, 1000, 1000, 6000]) {
+    t.mock.timers.tick(pause);
+    await a.change(a.run, a.run.phase === "encounter" ? roll("pilot", 6) : game.advance);
+    kept.push(visit.latest().replaced.length);
+  }
+  assert.deepEqual(kept, [1, 1, 2, 1]);
+});
+
+test("a cleared device with an earlier clock starts a new history", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const box = device(), visit = commitQueue(), a = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  // Clearing site data empties storage and the journal together.
+  box.slots.clear();
+  visit.put(undefined);
+  t.mock.timers.setTime(1e12 - 36e5);
+  const fresh = tab(box, visit);
+  await fresh.change(null, () => started("rigger"), { launch: true });
+  await fresh.change(fresh.run, roll("rigger", 6));
+  assert.equal((await a.change(a.run, noDraw)).status, "stale");
+  assert.deepEqual(a.run, fresh.run);
+  assert.equal((await a.change(a.run, game.advance)).status, "done");
+  assert.equal((await fresh.change(fresh.run, noDraw)).status, "stale");
+  assert.deepEqual(fresh.run, a.run);
+});
+
+test("a number or a commit that makes no sense is ignored", async () => {
+  for (const number of ["abc", "1e21", "12.5", "-3", "", "0"]) {
+    const box = device(), visit = commitQueue(), a = tab(box, visit);
+    await a.change(null, () => started(), { launch: true });
+    box.slots.set(counter, number);
+    box.put(started("rigger"));
+    a.refresh();
+    for (const view of [a, tab(box, visit)]) assert.equal(view.run.specialty, "rigger", `With ${number}`);
+    assert.equal((await a.change(a.run, roll("rigger", 6))).status, "done");
+    assert.ok(Number(box.slots.get(counter)) > 1e12);
+  }
+  const other = JSON.stringify(started("listener"));
+  for (const commit of [{ raws: [other, null], at: 1e300 }, { raws: [other, null], at: "9e15" }, { raws: [other], at: 9e15 }, { at: 9e15 }, "x"]) {
+    for (const early of [true, false]) {
+      const box = device(), visit = commitQueue();
+      if (early) visit.put(commit);
+      const a = tab(box, visit);
+      await a.change(null, () => started(), { launch: true });
+      visit.put(commit);
+      assert.equal((await a.change(a.run, roll("pilot", 6))).status, "done", JSON.stringify(commit));
+      assert.ok(Number(box.slots.get(counter)) < 2e15);
+    }
+  }
+});
+
+test("a clock that jumps forward between two commits does not hide a late write", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const box = device(), visit = commitQueue(), a = tab(box, visit), b = tab(box, visit);
+  await a.change(null, () => started(), { launch: true });
+  await a.change(a.run, roll("pilot", 1));
+  const older = box.slots.get(names[2]);
+  b.refresh();
+  t.mock.timers.setTime(1e12 + 1e4);
+  await b.change(b.run, rescue(true));
+  box.slots.set(names[2], older);
+  b.refresh();
+  assert.equal(b.run.phase, "result");
+  assert.deepEqual(box.saved(2), b.run);
 });
 
 test("commit numbers keep rising after site data is cleared or the clock is set back", async () => {
@@ -565,6 +728,18 @@ test("a full device that cannot number a commit still saves it", async () => {
   assert.equal((await b.change(b.run, roll("pilot", 6))).status, "done");
   assert.equal((await a.change(a.run, noDraw)).status, "stale");
   assert.deepEqual(a.run, b.run);
+
+  // A tab that is also behind still hears about later writes.
+  box.setItem = write;
+  const view = processView(box), c = tab(view, visit), number = view.setItem;
+  await a.change(a.run, game.advance);
+  assert.equal((await c.change(c.run, noDraw)).status, "stale");
+  view.setItem = (key, raw) => { if (key === counter) throw new DOMException("Full", "QuotaExceededError"); number(key, raw); };
+  assert.equal((await c.change(c.run, roll("pilot", 6))).status, "done");
+  view.setItem = number;
+  number(names[2], JSON.stringify(started("listener")));
+  c.refresh();
+  assert.equal(c.run.specialty, "listener");
 });
 
 test("the journal never revives a cleared run or outranks a later outside write", async () => {
@@ -599,7 +774,10 @@ function database({ opens = true, runs = true, fails = false, full = false } = {
   box.open = () => {
     box.opened++;
     const request = {};
+    let closed = false;
+    box.close = () => { closed = true; request.result.onclose(); };
     request.result = { close() {}, transaction() {
+      if (closed) throw new DOMException("Closed", "InvalidStateError");
       const transaction = {
         abort() { queueMicrotask(() => transaction.onabort()); },
         objectStore: () => ({
@@ -634,6 +812,8 @@ test("the journal passes on the last commit and surfaces an illegal decision onc
   assert.equal(await visit((commit, record) => { record("first"); return commit; }), undefined);
   assert.equal(await visit(commit => commit), "first");
   assert.equal(db.opened, 1);
+  db.close();
+  assert.equal(await visit(commit => commit), "first", "A closed database opens again");
   let runs = 0;
   await assert.rejects(visit(() => { runs++; throw Error("illegal"); }), /illegal/);
   assert.equal(runs, 1);
