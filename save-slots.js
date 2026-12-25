@@ -105,7 +105,7 @@
     let floor = 0;         // Storage with a lower number is out of date
     let mine = 0;          // The last commit that this tab wrote
     let replaced = [];     // What that commit replaced, if this tab read it in the journal
-    let since = -Infinity; // When that commit was made, on a clock that nobody can set
+    let since = -Infinity; // When that commit was made. Setting the date later cannot move it
     const recent = () => performance.now() - since < overlap;
     function learn(at) {
       if (at !== known) since = performance.now() - Math.max(0, Date.now() - at);

@@ -574,12 +574,14 @@ test("an outside restart counts once late writes have had time to land", async t
     await a.change(a.run, roll("pilot", 6));
     clock.turn(turned);
     clock.pass(5100);
-    // A tab with an older build restarts. A set-back clock hides from a later visit
-    // how old the last commit is, so that visit also waits five seconds.
+    // A tab with an older build restarts.
     box.slots.set(names[2], launch);
-    const tabs = { open: a, "opened later": tab(box, visit) };
-    if (turned < 0) clock.pass(5100);
-    const late = tabs[reader];
+    const late = reader === "open" ? a : tab(box, visit), unsure = late !== a && turned < 0;
+    // A set-back clock hides from a later visit how old the last commit is. For five
+    // seconds it shows that commit, and the restart stays in storage.
+    assert.equal(await late.ready, unsure);
+    assert.equal(late.run.log.length, late === a || unsure ? 1 : 0);
+    if (unsure) clock.pass(5100);
     late.refresh();
     assert.equal(late.run.log.length, 0);
     assert.equal((await late.change(late.run, roll("rigger", 6))).status, "done", `${reader}, clock turned ${turned} ms`);
@@ -702,6 +704,8 @@ test("a visit starts from the journal when storage lost the last decisions", asy
   // The browser stopped before storage reached the disk.
   box.slots.clear();
   for (const [key, raw] of behind) box.slots.set(key, raw);
+  const early = tab(box, visit);
+  assert.equal((await early.change(early.run, noDraw)).status, "stale", "A click before the first look");
   const b = tab(box, visit);
   assert.equal(b.run.phase, "rescue");
   assert.equal(await b.ready, true);
