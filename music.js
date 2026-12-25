@@ -34,6 +34,7 @@
     function setSource(url) {
       const position = player.finished ? 0 : player.media.currentTime;
       player.loading = false;
+      player.attempt = null; // A new source ends any play() that was still starting
       player.media.src = url;
       if (position) player.media.currentTime = position; // Resume where the last source was
       update(player);

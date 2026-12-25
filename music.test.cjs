@@ -84,6 +84,27 @@ test("fetching missing tracks again never interrupts the one that is playing", a
   assert.deepEqual([track.paused, track.currentTime], [false, 42]);
 });
 
+test("a new source plays even if the old one was still starting", async () => {
+  const opening = "assets/three-note-phrase.mp3";
+  let online = false;
+  const { score, media } = player({ protocol: "http:", fetch: path => online || path !== opening
+    ? Promise.resolve({ ok: true, blob: async () => ({}) }) : Promise.reject(new TypeError("Failed to fetch")) });
+  await score.missing();
+  const track = media[0], play = track.play;
+  let interrupt;
+  track.play = () => { track.paused = false; return new Promise((_, reject) => { interrupt = reject; }); };
+  score.enable(true);
+  score.gesture();
+  score.select({ sector: 0, phase: "encounter" });
+  track.play = play;
+  online = true;
+  assert.equal(await score.missing(true), 0);
+  interrupt(new DOMException("A new load interrupted play()", "AbortError"));
+  await settle();
+  assert.match(track.src, /^blob:/);
+  assert.equal(track.paused, false);
+});
+
 test("a local victory plays once across the result and debrief while restored wins stay quiet", async () => {
   const { score, played } = player();
   const result = {sector: 2, phase: "result", last: {success: true}};
