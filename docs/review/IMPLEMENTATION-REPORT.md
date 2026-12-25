@@ -122,8 +122,10 @@ Each reviewer ran read-only through Antigravity CLI on an exported copy with the
 | Gemini Neon XHigh (`gemini-4-neon-xhigh`) | Gameplay, balance, text | Ready after fixes | 7. Six accepted, one accepted in part |
 | Claude Opus 5.5 High (`claude-opus-5-5-high`) | Architecture, correctness | Ready after fixes | 5 and two questions. All accepted, one in part |
 | Claude Opus 5.5 High, three more passes | `save-slots.js` after each change | Ready after fixes | 5, 3 and 1. Seven fixed. Two are known limits |
+| Claude Opus 5.5 High, two passes after publication | The playtest, both checklists and the pinch fix | Ready after fixes | 7 and 4. Ten accepted, one rejected |
 | Claude Sonnet 5.5 High (`claude-sonnet-5-5-high`) | The complete diff in two halves | Ready after fixes | 11 and seven questions. Ten accepted, one in part. Two questions led to fixes |
 | Claude Sonnet 5.5 High, three more passes | Every change since, up to `ae5ed20` | Ready after fixes | 4, 5 and 2. Eight accepted, one rejected, two needed no change |
+| Claude Sonnet 5.5 High, two passes after publication | Everything since `8503b2a` | Ready after fixes | 6 and 4. Nine accepted, one in part |
 
 Accepted and fixed:
 
@@ -132,8 +134,7 @@ Accepted and fixed:
 - **Opus, third and fourth pass.** The click that waits its turn and the clock that is set back, both above. The last pass found one more clock case. It needs an older build and is listed under [known limits](#known-limits).
 - **Neon.** The two warnings above. The headset's rescue screen left out why a target had changed and what a pass would win. The guide no longer said that Focus is spent either way. The playtest could not separate the skiff's state from chance, so it now uses two fixed skiffs at one crossing. The playtest copy showed the weaker of two training orders. Two latent model faults could not affect any published number.
 - **Sonnet.** The music button was blank below 340 pixels. A resumed victory played its arrival again. "Try again" could restart or silence a track. "No music" was announced as pressed. A damaged older save was called a newer one. A command that threw could lock the headset console. One browser assertion could not fail, and one test depended on real time. This report presented one-off measurements as committed checks. Later passes found that the random test did not cover the repair, and that a malformed journal entry could stop a decision.
-
-- **The playtest server and both checklists** (Opus and Sonnet, after publication). The playtest named the rule that it was testing, and its pass rule was too loose. Opus also found the pinch case under [known limits](#known-limits).
+- **The playtest server and both checklists** (Opus and Sonnet, after publication). The playtest named the rule that it was testing, and its pass rule was too loose. Opus also found the pinch case under [known limits](#known-limits). Sonnet found that the playtest could be started on the game's own port and replace a real save.
 
 Rejected:
 
@@ -141,8 +142,9 @@ Rejected:
 - **Say that saves are in this tab only when IndexedDB is stuck** (Opus). They are still saved. Only the turn-taking between tabs is lost, and a conflict is shown when it happens.
 - **Dim the whole music label when music is off** (Sonnet). In `4980e98` only the note was dimmed, because the label stood outside that element. The new rule restores that.
 - **Let every tab repair storage** (Opus). Another tab cannot tell a swapped write from a restart in an older build. In its last pass Opus agreed to list this as a limit.
+- **Stop lighting keys under a gaze source between pinches** (Opus). That source may have its own button, and the button chooses the key that is lit.
 
-**Limits.** Reviewers read code and ran Node. None of them ran a browser or a headset. After `ae5ed20` only a comment, two test cases and this report changed, and no model reviewed those. Several findings were defects in fixes made during this work, so the save code deserves the first look if something goes wrong.
+**Limits.** Reviewers read code and ran Node. None of them ran a browser or a headset. Between `ae5ed20` and the first publication only a comment, two test cases and this report changed, and no model reviewed those. Several findings were defects in fixes made during this work, so the save code deserves the first look if something goes wrong.
 
 ## Tests run
 
@@ -177,7 +179,7 @@ These ran once from scripts that are not in the repository. No committed test re
 ## Known limits
 
 - **Hardware.** No headset, eye tracking, controller comfort, frame rate, screen reader or phone was used. A native gaze source and the picture under a real system menu need a device.
-- **Pinch headsets.** Some headsets show the browser a pointer only while the player pinches. The first published version switched to gaze between pinches and chose a key that the player faced for 1.6 seconds. Now the first pinch or tracked hand turns gaze off until the page reloads. This follows the WebXR specification and is tested in the simulator only. Before the first pinch, such a headset can look the same as one without any input, so gaze can still choose. A pinch that starts and ends between two frames does nothing.
+- **Pinch headsets.** Some headsets show the browser a pointer only while the player pinches. The first published version switched to gaze between pinches and chose a key that the player faced for 1.6 seconds. Now the first pinch or tracked hand turns gaze off until the page reloads. The WebXR specification lists such a pointer only during the pinch. The change is tested in the simulator only. Before the first pinch, such a headset can look the same as one without any input, so gaze can still choose. A pinch that starts and ends between two frames does nothing.
 - **People.** No playtest. The win rates assume perfect decisions.
 - **Two tabs.** An older build does not use the journal, and neither does a browser without IndexedDB. Such tabs can still settle one check twice. The game keeps this tab's copy and asks which to keep. Two records with the same specialty whose first check used different dice look like a new expedition, and the newer one is shown. When tabs decide within milliseconds of each other, one can briefly show the older record. Its next choice is refused, and it then shows the right one. For five seconds after a commit, a restart in an older build that writes the same bytes as the record before it is undone. If the clock was set back since that commit, the five seconds start when a tab opens. A tab that missed a restart asks which run to keep if the new expedition has the same specialty and rolled the same first check.
 - **A tab that closes at the wrong moment.** Only the tab that made a commit puts it back if an older write lands on top. If two tabs decide within milliseconds, their writes change places, and the later tab closes at once, the older record stays. Another tab still corrects it if it decides within five seconds. After that, the later decision is lost. The same applies to a tab that opens in the moment after the clock is moved forward.
@@ -189,7 +191,7 @@ These ran once from scripts that are not in the repository. No committed test re
 
 ## Commits
 
-`main` is the only branch, with no stashes or extra worktrees. All of it was pushed to GitHub on 24 December 2026, together with three older commits. Three commits that only change this report follow the list. Later commits prepare the headset session and the playtest. They leave the game's own files as they were.
+`main` is the only branch, with no stashes or extra worktrees. All of it was pushed to GitHub on 24 December 2026, together with three older commits. Three commits that only change this report follow the list. Later commits prepare the headset session and the playtest, and turn gaze off after a pinch. Only the two commits about pinches change the game.
 
 | Commit | Change |
 | --- | --- |

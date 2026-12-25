@@ -3,14 +3,16 @@
   if (typeof window === "undefined") return; // A bare "node --test" also loads this file.
   const eyeWidth = 900;
   const eyeHeight = 750;
-  const controller = { targetRayMode: "tracked-pointer", targetRaySpace: {} };
+  const controller = { targetRayMode: "tracked-pointer", targetRaySpace: {}, profiles: ["oculus-touch", "generic-trigger-squeeze-thumbstick"] };
   // Some devices report the head ray as an input source, with or without a button.
   const gazer = { targetRayMode: "gaze", targetRaySpace: {} };
-  // A pinch pointer is listed only while the player pinches. A hand is listed while it is in view.
-  const pinch = { targetRayMode: "transient-pointer", targetRaySpace: {}, profiles: [] };
+  // A pinch pointer is listed only while the player pinches, and each pinch is a new one.
+  // A hand is listed while it is in view.
+  let pinch;
   const hand = { targetRayMode: "tracked-pointer", targetRaySpace: {}, profiles: ["generic-hand", "generic-hand-select"] };
   const sources = {
-    controller: [controller], gaze: [], "gaze-source": [gazer], mixed: [gazer, controller], pinch: [pinch], hand: [hand]
+    controller: [controller], gaze: [], "gaze-source": [gazer], mixed: [gazer, controller], hand: [hand],
+    get pinch() { return [pinch = { targetRayMode: "transient-pointer", targetRaySpace: {}, profiles: [] }]; }
   };
   const identity = () => new Float32Array([
     1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
@@ -218,12 +220,11 @@
     pose[9] = -dy / length;
     pose[10] = -dz / length;
   };
-  const named = { gaze: gazer, controller, pinch, hand };
   const input = (type, name = { "gaze-source": "gaze", pinch: "pinch", hand: "hand" }[state.mode] || "controller") => {
     const event = new Event(type);
     Object.defineProperty(event, "timeStamp", {value: state.time});
     event.frame = frame;
-    event.inputSource = named[name];
+    event.inputSource = { gaze: gazer, controller, pinch, hand }[name];
     state.session.dispatchEvent(event);
   };
   state.pressStart = name => input("selectstart", name);

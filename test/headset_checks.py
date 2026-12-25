@@ -195,7 +195,6 @@ def check_pinch(browser):
         rig.run("vrTest.step(600)")
         pinch(rig, rig.roll_key(), mode)
         assert rig.saved()["phase"] == "rescue", f"The first {mode} did not roll"
-        assert shows(rig, "Aim and select"), "The console still asks for gaze"
         waiting = rig.saved()
         for name, script in {
             "pause": rest,
@@ -206,12 +205,14 @@ def check_pinch(browser):
             rig.run(script)
             face(rig, rig.label("Accept miss"))
             assert rig.saved() == waiting, f"A resting head chose after a {mode} and a {name}"
+            assert shows(rig, "Aim and select"), "The console still asks for gaze"
         # A pinch that starts and ends between two frames was never drawn, so it does nothing.
         pinch(rig, rig.label("Accept miss"), mode, drawn=False)
         assert rig.saved() == waiting, "An undrawn pointer chose"
         # The head stays on one key while the pinch chooses another, once.
         pinch(rig, rig.label("Spend 1 Focus"), mode)
         assert rig.saved()["last"]["decision"] == "spend", "The pinch did not choose its own key"
+        assert rig.saved()["phase"] == "result", "One pinch chose twice"
         # Leaving and entering again on the same page keeps the lesson.
         chosen = rig.saved()
         pinch(rig, rig.label("Exit VR"), mode)

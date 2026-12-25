@@ -62,6 +62,7 @@ function serve(request, response) {
 function start(options) {
   const [, given] = options.join(" ").match(/^--port[ =](\d{1,5})$/) || [], port = Number(given ?? 4180);
   if ((options.length && !given) || port < 1 || port > 65535) throw new Error("Usage: node tools/playtest/serve.cjs --port 4180");
+  if (port === 4173) throw new Error("Port 4173 is the game's own. The playtest would replace the expedition saved there.");
   http.createServer(serve)
     .on("error", error => { console.error(`Could not start the playtest on port ${port}: ${error.message}`); process.exitCode = 1; })
     .listen(port, "127.0.0.1", () => console.log(`Open the playtest at http://127.0.0.1:${port}/`));

@@ -5,7 +5,7 @@
 ## Players and set-up
 
 - Three first-time players and, if possible, three returning players. Allow about 30 minutes each.
-- Start the playtest and open the address that it prints. The playtest has its own address, so real expeditions are safe.
+- Start the playtest and open the address that it prints. The playtest has its own address, so real expeditions are safe. If you choose another port, take one that the real game has never used.
 
 ```powershell
 node tools/playtest/serve.cjs

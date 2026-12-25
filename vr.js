@@ -1365,7 +1365,7 @@
   // answer holds until the page reloads, also after leaving VR.
   let pinchSeen = false;
   const pinches = source => source.targetRayMode === "transient-pointer" ||
-    Boolean(source.hand) || [...source.profiles || []].some(profile => profile.includes("hand"));
+    [...source.profiles || []].some(profile => profile.includes("hand"));
 
   async function enter(adapter) {
     if (active) throw Error("The flight deck is already open.");

@@ -92,8 +92,10 @@ test("the playtest server opens every flight and serves the game unchanged", asy
   for (const path of ["/part-1/server.cjs", "/part-1/../package.json", "/part-1/%2e%2e/package.json", "/part-3/", "/part-1/full/x", "/constructor/", "/.git/config"]) {
     assert.equal((await raw(path)).status, 404, path);
   }
-  for (const options of [["4190"], ["--port", "x"], ["--port", "70000"]]) {
+  const usage = "Usage: node tools/playtest/serve.cjs --port 4180";
+  const taken = "Port 4173 is the game's own. The playtest would replace the expedition saved there.";
+  for (const [message, ...options] of [[usage, "4190"], [usage, "--port", "x"], [usage, "--port", "70000"], [taken, "--port", "4173"]]) {
     const { status, stderr } = spawnSync(process.execPath, [require.resolve("./serve.cjs"), ...options], { encoding: "utf8", timeout: 10000 });
-    assert.deepEqual([status, stderr.trim()], [1, "Usage: node tools/playtest/serve.cjs --port 4180"]);
+    assert.deepEqual([status, stderr.trim()], [1, message]);
   }
 });

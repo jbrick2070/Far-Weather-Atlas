@@ -42,25 +42,25 @@ Mark each check **yes**, **no** or **skipped**. For a no, write what you did, wh
 
 ## 4 · Gaze only
 
-Put the controllers away and turn off hand tracking, so that the browser has no pointer. Then reload the page, because gaze stays off once the game has seen a hand. Start when the console says "Hold gaze on a key". If it never does, the browser still sees a controller or a hand. Skip this part then, and note it.
+Put the controllers away and turn off hand tracking, so that the browser has no pointer. Then reload the page, because gaze stays off once the game has seen a hand. Start when the console says "Hold gaze on a key" or "Hold your gaze on a control to select it." If it never does, the browser still sees a controller or a hand. Skip this part then, and note it.
 
 | # | Do this | It should | Result |
 | --- | --- | --- | --- |
 | 13 | Turn your head so that the pointer rests on **Roll**, and hold still | Fill for about a second and a half, then roll once | |
 | 14 | Read a card's text without looking at its key | Select nothing | |
 | 15 | After a selection, keep looking at the same spot | Select nothing more until you look away | |
-| 16 | Keep the pointer on a key and repeat check 11. Do the same with check 9 if you can recenter without a controller | Say "Look away to enable gaze", and wait until you do | |
+| 16 | Keep the pointer on a key and repeat check 11. Do the same with check 9 if you can recenter without a controller | Ask you to look away, and wait until you do | |
 | 17 | Pick up a controller, use it, then put it away again | Hand over to the controller at once. Gaze works again after you look away | |
 
 ## 5 · Hands or eyes
 
 Only for a headset that selects with a pinch. This has never been tried on a device, so write down whatever happens.
 
-Before your first pinch, such a headset can look the same to the game as one without any input. The console may then say "Hold gaze on a key", and facing a key may select it. Note whether that happens.
+Before your first pinch, such a headset can look the same to the game as one without any input. The console may then ask you to hold your gaze, and facing a key may select it. Note whether that happens.
 
 | # | Do this | It should | Result |
 | --- | --- | --- | --- |
-| 18 | Aim or look at a key and pinch, five times on different screens | Select once for each pinch, and only the key you meant | |
+| 18 | Aim or look at a key and pinch, five times on different screens | Select once for each pinch, and only the key you meant. Note any pinch that does nothing | |
 | 19 | Pinch once and lower your hand. Then turn away, face a key and hold still for three seconds | Select nothing. A simulated session failed this check until the game was changed | |
 
 ## 6 · A whole flight
