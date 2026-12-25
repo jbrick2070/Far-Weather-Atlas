@@ -75,7 +75,7 @@ for (const benefit of [3, 4]) {
 
   test(`the ${benefit}-point prototype never names a real save`, () => {
     for (const [file, content] of Object.entries(text)) if (file !== "index.html")
-      assert.doesNotMatch(content, /restore: game\.restore,\s*visit|"fallow-signal\.sound|indexedDB\)/, file);
+      assert.doesNotMatch(content, /restore: game\.restore,\s*visit|"fallow-signal\.sound|"far-weather-atlas\.music|indexedDB\)/, file);
   });
 }
 

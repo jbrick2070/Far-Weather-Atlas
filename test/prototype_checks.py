@@ -50,11 +50,15 @@ BEST_SPLITS = """([run, benefit]) => ['pilot', 'rigger', 'listener'].filter(id =
 })"""
 
 
-def check_copy(browser, benefit, address):
-    slot = f"far-weather-atlas.prototype.forecast-{benefit}.campaign"
+REAL_SAVE = '{"version":2,"note":"real"}'
+
+
+def open_copy(browser, name, address):
+    """Launch a copy beside a real save. Nothing that it stores may touch that save."""
+    slot = f"far-weather-atlas.prototype.{name}.campaign"
     rig = Rig(browser, reduced_motion="reduce", address=address)
     # Files on one computer share storage, so a real expedition can sit beside the copy.
-    rig.run("slot => localStorage.setItem(slot, JSON.stringify({version: 2, note: 'real'}))", CAMPAIGN)
+    rig.run("([slot, save]) => localStorage.setItem(slot, save)", [CAMPAIGN, REAL_SAVE])
     rig.page.reload(wait_until="load")
     assert rig.page.locator(".playtest").is_visible()
     rig.set_roll(.95)
@@ -65,12 +69,15 @@ def check_copy(browser, benefit, address):
     rig.page.reload(wait_until="load")
     assert rig.page.locator("h1").inner_text() == "Spindle Field"
     stored = rig.run("() => ({...localStorage})")
-    assert stored.pop(CAMPAIGN) == '{"version":2,"note":"real"}'
+    assert stored.pop(CAMPAIGN) == REAL_SAVE
     assert set(stored) == {slot, slot.replace(".campaign", ".commit")}, stored
     databases = rig.run("async () => (await indexedDB.databases()).map(item => item.name)")
-    assert databases == [f"far-weather-atlas.prototype.forecast-{benefit}"], databases
+    assert databases == [f"far-weather-atlas.prototype.{name}"], databases
+    return rig, SHOW_RUN.replace("fallow-signal.campaign.v2", slot)
 
-    show = SHOW_RUN.replace("fallow-signal.campaign.v2", slot)
+
+def check_copy(browser, benefit, address):
+    rig, show = open_copy(browser, f"forecast-{benefit}", address)
     runs = rig.run(STATIONS, benefit)
     rig.page.set_viewport_size({"width": 360, "height": 640})
     seen = {"crossing": 0, "forecast": 0, "final": 0}

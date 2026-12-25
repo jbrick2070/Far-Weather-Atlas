@@ -7,5 +7,5 @@ __pycache__/
 *.py[cod]
 /chrome_debug.log
 
-# Playtest copies written by prototypes/forecast.cjs
+# Playtest copies written by the scripts in prototypes
 /prototypes/build/
