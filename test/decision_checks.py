@@ -13,10 +13,11 @@ NOTICE = "document.querySelector('#notice').textContent"
 
 @contextmanager
 def console(browser, *scripts, **options):
-    """An isolated profile. Tabs opened from it share its storage."""
+    """An isolated profile with fixed high dice. Tabs opened from it share its storage."""
     settings = {"offline": True, "viewport": {"width": 1366, "height": 768}, "reduced_motion": "reduce"}
     context = browser.new_context(**settings | options)
     context.set_default_timeout(BROWSER_TIMEOUT)
+    context.add_init_script("Math.random = () => .95;")
     for script in scripts:
         context.add_init_script(script)
     errors = []
