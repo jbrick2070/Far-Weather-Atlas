@@ -10,7 +10,7 @@ Every ticket in the [repair](REPAIRS.md) and [feature](FEATURES.md) sprints is i
 
 | Question | Answer |
 | --- | --- |
-| Do the automated checks pass on a clean export? | Yes. See [tests](#tests-run) |
+| Do the automated checks pass on a clean export? | Yes, all of them at `98d228f`. One browser check failed in two earlier full runs and the cause is not known. See [tests](#tests-run) |
 | Can an old save change meaning? | No case found. In 78,989 states played by three earlier engines, every die, number, phase and next step matches ([one-off run](#one-off-measurements)). Some log sentences differ, all of them the R7 corrections |
 | Has it run on a physical headset? | **No.** All XR checks use a simulator and software WebGL |
 | Have people playtested it? | **No.** The script is ready in [PLAYTEST.md](PLAYTEST.md) |
@@ -144,7 +144,23 @@ Rejected:
 
 ## Tests run
 
-Results of the final run go here.
+On Windows 11 with Node 25.9, Python 3.10 and Chrome 159, at commit `98d228f`. Only this report changed after it.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 101 of 101 pass |
+| `python test/vr-browser.py --browser "C:\Program Files\Google\Chrome\Application\chrome.exe"` | 32 of 32 groups pass |
+| `npm run test:release` on a clean export | Unit tests, release checks and 32 of 32 browser groups pass. All 43 release files agree and download intact. A simulated VR campaign finishes after the server stops |
+| `node tools/balance/baseline-model.cjs` | Same output as at `4980e98`, byte for byte |
+| `node tools/balance/candidate-model.cjs`, with and without `--ferry 17` | Same output as at `4980e98`, byte for byte |
+| `node tools/balance/experiments.cjs` | Pass at `ac9f506`. The engine and tools have not changed since |
+| `git diff --check 4980e98 HEAD` | Clean |
+
+At `4980e98`, 27 unit tests and 12 browser groups passed.
+
+**An unexplained failure.** The `audio` check failed in two of the seven full release runs, at `5eb2f9b` and `e0b74ad`. In the second one, a page that reloaded straight after the test had written a save did not show that expedition. It passed in 177 repeats at `ae5ed20` and in every run since. The test writes to `localStorage` directly, without the journal. The game's own decisions are also in the journal, and a visit now starts from there. If the check fails again, it prints the page, its storage and any file that did not load.
+
+A third release run, at `439aeec`, failed because a check rolled real dice. All page checks now use fixed dice.
 
 ### One-off measurements
 
@@ -168,4 +184,52 @@ These ran once from scripts that are not in the repository. No committed test re
 
 ## Commits
 
-The final list goes here.
+`main` is the only branch, with no stashes or extra worktrees. Nothing was pushed. The commit that completes this report follows the list.
+
+| Commit | Change |
+| --- | --- |
+| `c63e928` | Freeze v2 saves captured from the engine at ecc6675 |
+| `e62b83e` | Isolate damaged save slots and commit each decision once across tabs |
+| `1930a7b` | Settle one command per click, tap or key press |
+| `5db49e4` | Require a fresh deliberate gaze after any interruption |
+| `7313651` | Describe what a short hold really costs |
+| `5a3bd62` | Retry failed music on request and say when it is missing |
+| `fadc445` | Share the encounter models with the art tools as a plain script |
+| `697820d` | Test each release from a clean Git export |
+| `f20b342` | Remove unused states and close gaps in the rule and save tests |
+| `7e78e51` | Explain each check with one flight record and exact odds |
+| `a102cd8` | Draw the cockpit's icons |
+| `0581f4a` | Measure three rule candidates and build the forecast playtest |
+| `4c58894` | Say when a served game no longer needs its server |
+| `d574f75` | Add a comprehension playtest with two fixed flights |
+| `8c417a9` | Show the pips on the cockpit's die icon |
+| `ae1fffd` | Show why trading supplies for hull is not a choice |
+| `5eb2f9b` | Describe the new screens and tools and refresh the cached scripts |
+| `1812192` | Check the offline promise after the server stops |
+| `b26aeba` | Cover surge misses, stop labels and original-rules ferries in the flight record |
+| `2cc9ee9` | Show the page's state when the missing-music check fails |
+| `06e860b` | Test when a recording plays, stops and fades, and document the shared models |
+| `eb9bc1d` | Announce the result when a player retries missing files |
+| `76bad00` | Number each commit so a late tab cannot undo a restart |
+| `0dd1665` | Correct two warnings and give both rescue screens the same facts |
+| `599dca4` | Run the npm test list in the release check and refuse an incomplete one |
+| `451f0c2` | Give the training playtest two fixed skiffs at one crossing |
+| `630dadb` | Find sector ends by turn in the balance model |
+| `3d203a0` | Report every ticket, measurement, review and limit |
+| `03716c6` | Keep an older record from standing beside the newest commit number |
+| `7596f72` | Make a kept original-rules expedition the one that a reload opens |
+| `6cdfc8b` | Keep the music playing while missing tracks are fetched again |
+| `b514118` | Restore the music label on narrow phones and keep restored runs quiet |
+| `439aeec` | State what the tests need and which measurements were one-off |
+| `b48a6ba` | Play random schedules of three lagging tabs in the save tests |
+| `59cf385` | Fix the dice in page checks that rolled real ones |
+| `920309f` | Start the fade test at a nonzero time so a sign error cannot hide |
+| `892abe0` | Keep the save question current and repair storage after tabs collide |
+| `6c7e6b2` | Play a new source even if the old one was still starting |
+| `e0b74ad` | Name the Node version that the review tests need |
+| `8525c7e` | Start each visit from the journal when storage lost the last decisions |
+| `130a189` | Check the journal list and pin schedules that need the repair |
+| `ac9f506` | Name the failing schedule in the random save test |
+| `ae5ed20` | Hold each save answer to the question the player saw |
+| `0973135` | Pin what a late visit shows after the clock was set back |
+| `98d228f` | Report the last reviews and the limits they found |
