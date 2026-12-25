@@ -533,7 +533,7 @@ test("three busy tabs with late and reordered storage build every commit on the 
   const larger = { 1: [], 2: [60, 229, 347], 4: [41, 55, 223], 7: [269, 330, 464] };
   for (const lag of [1, 2, 4, 7]) for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...larger[lag]]) {
     try { commits += await busyTabs(seed, lag); }
-    catch (error) { error.message = `Seed ${seed}, lag ${lag}: ${error.message}`; throw error; }
+    catch (error) { throw Error(`Seed ${seed}, lag ${lag}: ${error.message}`, { cause: error }); }
   }
   assert.ok(commits > 1500, `Only ${commits} commits`);
 });
