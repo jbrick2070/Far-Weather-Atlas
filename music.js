@@ -30,9 +30,12 @@
   }
 
   function load(player) {
+    const usable = Boolean(player.media.src) && !player.failed;
     function setSource(url) {
+      const position = player.finished ? 0 : player.media.currentTime;
       player.loading = false;
       player.media.src = url;
+      if (position) player.media.currentTime = position; // Resume where the last source was
       update(player);
     }
     player.failed = false;
@@ -49,7 +52,12 @@
       player.copy = URL.createObjectURL(blob);
       setSource(player.copy);
       return true;
-    }).catch(() => { setSource(player.path); return false; });
+    }).catch(() => {
+      // Without a server, a track that already plays has nothing better to change to.
+      if (usable) { player.loading = false; update(player); }
+      else setSource(player.path);
+      return false;
+    });
   }
 
   for (const [cue, path] of tracks) {

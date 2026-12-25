@@ -10,7 +10,7 @@ const song = "assets/a-familiar-voice.mp3";
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 // The player with a scripted media element and network.
-function player({ protocol = "file:", fetch, broken = () => false } = {}) {
+function player({ protocol = "file:", fetch, broken = () => false, clock = { performance, setInterval, clearInterval } } = {}) {
   const world = { played: [], media: [], requests: [], revoked: [], problems: [], document: new EventTarget() };
   class Audio extends EventTarget {
     paused = true;
@@ -20,6 +20,8 @@ function player({ protocol = "file:", fetch, broken = () => false } = {}) {
     get src() { return this.#src; }
     set src(url) {
       this.#src = url;
+      this.paused = true;
+      this.currentTime = 0;
       if (broken(url)) queueMicrotask(() => this.dispatchEvent(new Event("error")));
     }
     play() {
@@ -33,7 +35,7 @@ function player({ protocol = "file:", fetch, broken = () => false } = {}) {
   let blobs = 0;
   const window = {};
   runInNewContext(readFileSync(join(__dirname, "music.js"), "utf8"), {
-    window, Audio, document: world.document, location: { protocol }, performance, setInterval, clearInterval,
+    window, Audio, document: world.document, location: { protocol }, ...clock,
     fetch(path) { world.requests.push(path); return fetch(path); },
     URL: { createObjectURL: () => "blob:" + ++blobs, revokeObjectURL: url => world.revoked.push(url) }
   });
@@ -54,6 +56,32 @@ test("a served page counts the tracks it could not keep and fetches only those a
   assert.equal(await score.missing(true), 0);
   assert.deepEqual(requests.slice(3), [song, song]);
   assert.equal(await player().score.missing(), 0);
+});
+
+test("fetching missing tracks again never interrupts the one that is playing", async () => {
+  const opening = "assets/three-note-phrase.mp3";
+  let online = false;
+  const { score, media, played } = player({ protocol: "http:", fetch: path => online || path !== opening
+    ? Promise.resolve({ ok: true, blob: async () => ({}) }) : Promise.reject(new TypeError("Failed to fetch")) });
+  await score.missing();
+  score.enable(true);
+  score.gesture();
+  score.select({ sector: 0, phase: "encounter" });
+  await settle();
+  const track = media[0];
+  assert.equal(track.src, opening);
+  track.currentTime = 42;
+
+  // Still offline: the browser may hold the only copy, so the track keeps its source.
+  assert.equal(await score.missing(true), 1);
+  await settle();
+  assert.deepEqual([track.src, track.paused, track.currentTime, played.length], [opening, false, 42, 1]);
+
+  online = true;
+  assert.equal(await score.missing(true), 0);
+  await settle();
+  assert.match(track.src, /^blob:/);
+  assert.deepEqual([track.paused, track.currentTime], [false, 42]);
 });
 
 test("a local victory plays once across the result and debrief while restored wins stay quiet", async () => {
@@ -84,7 +112,9 @@ test("a local victory plays once across the result and debrief while restored wi
 });
 
 test("a track plays only after a gesture, with music on, during its sector and in view", async () => {
-  const { score, media, played, document } = player();
+  let now = 0, tick = null;
+  const clock = { performance: { now: () => now }, setInterval: work => (tick = work), clearInterval: () => { tick = null; } };
+  const { score, media, played, document } = player({ clock });
   const [first, second] = media;
   const view = hidden => { document.hidden = hidden; document.dispatchEvent(new Event("visibilitychange")); };
   const flying = sector => ({ sector, phase: "encounter" });
@@ -109,9 +139,13 @@ test("a track plays only after a gesture, with music on, during its sector and i
   }
   // Leaving a sector fades its track, then readies it for another visit.
   assert.equal(second.paused, false);
-  await new Promise(resolve => setTimeout(resolve, 300));
-  assert.ok(second.volume > 0 && second.volume < 1, `Fading at ${second.volume}`);
-  await new Promise(resolve => setTimeout(resolve, 900));
+  now += 200;
+  tick();
+  assert.equal(second.volume, .75);
+  assert.equal(second.paused, false);
+  now += 600;
+  tick();
+  assert.equal(tick, null);
   assert.deepEqual([second.paused, second.volume, second.currentTime], [true, 1, 0]);
 });
 
