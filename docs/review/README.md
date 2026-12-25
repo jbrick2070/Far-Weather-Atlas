@@ -73,7 +73,7 @@ The review covered engine, content, save replay, DOM, CSS, XR rendering and inpu
 
 ### Repeat the checked-in tests
 
-Run from the repository root with Node 18+ and Python Playwright. With its own Chromium installed, omit the browser option.
+Run from the repository root with Node 22+ and Python Playwright. With its own Chromium installed, omit the browser option.
 
 ```powershell
 npm test
