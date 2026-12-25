@@ -51,9 +51,8 @@ function sources(benefit) {
     if (stops[turn].encounter.id !== "lock") return "";
     run = { ...run, log: run.log.slice(0, 7) };
 `],
-      ['The flight log records what you earned." }', `The flight log records what you earned." },
-      { icon: "listener", title: "Time the final warning",
-        body: "Train two different skills. If one of them reads the Paper Forecast, the final target drops by ${benefit} for the other. A miss leaves the target where it was." }`]
+      // The headset's guide has no room for another subject.
+      ["never hold more than two.", `never hold more than two. Train two different skills. If one of them reads the Paper Forecast, the final target drops by ${benefit} for the other. A miss leaves the target where it was.`]
     ],
     "app.js": [
       ["one skill${refill}. ${timing}`;", `one skill\${refill}. Train two skills and one can read the Paper Forecast to take ${benefit} off the other's final target. \${timing}\`;`],

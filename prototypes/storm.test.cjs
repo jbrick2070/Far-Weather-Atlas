@@ -7,6 +7,7 @@ const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const shipping = require("../game.js");
+const shippingRecord = require("../flight-record.js");
 const { solve, rules } = require("../tools/balance/training.cjs");
 const { load, exact, fly, finalChance, lessons, dice } = require("../tools/playtest/virtual.cjs");
 const { kinds, sources, build } = require("./storm.cjs");
@@ -105,6 +106,48 @@ for (const kind of Object.keys(kinds)) {
     for (const other of [shipping.create("pilot", 2), shipping.create("pilot"), { ...early, version: version === 5 ? 6 : 5 }]) assert.equal(game.restore(copied(other)), null);
     // Extra fields in a save never reach the run.
     assert.deepEqual(game.restore(copied({ ...first, storm: { ...first.storm, over: "pilot" } })), first);
+  });
+
+  test(`${kind}: two tabs that drew different storms ask which one to keep`, () => {
+    const window = {};
+    new Function("window", "module", text["save-slots.js"])(window, undefined);
+    const { forked, open } = window.SaveSlots, apart = (a, b) => [forked(a, b), forked(b, a)];
+    // At the second crossing both tabs know the forecast, so only the landing differs.
+    for (const [end, storms] of [[3, [[1, 1], [2, 8]]], [6, [[1, 1], [1, 8]]]]) {
+      const [mine, other] = storms.map(storm => flyTo(game, kind, end, { storm }));
+      assert.deepEqual(apart(mine, other), [true, true]);
+      // One tab may be behind the other, or start again.
+      const next = game.upgrade(mine, "rigger"), before = { ...flyTo(game, kind, end - 1), storm: end === 3 ? null : { order: 1, roll: null } };
+      for (const run of [mine, next, game.roll(next, "pilot", () => .95), before, game.create("pilot", version)]) assert.deepEqual(apart(mine, run), [false, false]);
+
+      // Without IndexedDB, the other tab's record lands in the storage that this one reads.
+      const box = new Map([["slot", JSON.stringify(mine)]]);
+      const storage = { getItem: key => box.get(key) ?? null, setItem: (key, raw) => box.set(key, raw), removeItem: key => box.delete(key) };
+      const tab = open({ storage: () => storage, restore: game.restore, visit: async work => work(null, () => {}), keys: { [version]: "slot" }, counter: "count" });
+      box.set("slot", JSON.stringify(other));
+      tab.refresh();
+      assert.equal(tab.status().kind, "conflict");
+      assert.deepEqual(tab.run, mine);
+    }
+  });
+
+  test(`${kind}: the Focus decision and its log entry say what a pass would earn`, () => {
+    for (let turn = 0; turn < 9; turn++) for (const skill of skills) {
+      let run = flyTo(game, kind, turn);
+      if (run.phase === "upgrade") run = game.upgrade(run, "pilot");
+      run = game.roll(run, skill, () => 0);
+      assert.equal(run.phase, "rescue");
+      const says = "A pass here takes 2 off the final target for the other two skills.", helps = Boolean(crew) && [2, 5, 7].includes(turn);
+      // After the game's own words about Focus
+      assert.equal(record.pending(run).refill, [shippingRecord.pending({ ...run, version: 2 }).refill, helps && says].filter(Boolean).join(" "), `turn ${turn}`);
+      assert.equal(record.entries(run)[0].facts.join(" ").includes(says), helps, `turn ${turn}`);
+    }
+  });
+
+  test(`${kind}: the guide explains the storm without another subject`, () => {
+    // The headset has room for the game's own subjects and the way back.
+    assert.equal(record.guide(version).length, shippingRecord.guide(2).length);
+    assert.equal(record.guide(version).filter(({ body }) => body.includes(`adds ${rise} to that skill's final target`)).length, 1);
   });
 
   test(`${kind}: the copy has the win rates that the report measured`, () => {

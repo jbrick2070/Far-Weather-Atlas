@@ -2,7 +2,8 @@
 
     python test/storm_checks.py storm --flights 45 --browser <path>
 
-plays that many expeditions on the page and reports how they went. The suite plays a few.
+plays that many expeditions for each starting skill on the page and reports how they
+went. The suite plays a few.
 """
 
 import argparse
@@ -15,14 +16,18 @@ from pathlib import Path
 
 from browser_support import CAMPAIGN, ROOT
 from headset_checks import finish
-from prototype_checks import REAL_SAVE, open_copy
+from prototype_checks import REAL_SAVE, open_copy, read_guide
 from record_checks import words
 
 VERSIONS = {"storm": 5, "storm-crew": 6}
 RISE = {"storm": 8, "storm-crew": 7}
+HELP_STOPS = ((0, 2), (1, 2), (2, 1))
+CREW_HELP = "A pass here takes 2 off the final target for the other two skills."
 
-# Both crossings and each stop after them. Every forecast meets every ferry result, and
-# so does every landing. The starting skill takes turns, unless all is set.
+# Both crossings, each stop after them, and the Focus decisions that say more than the
+# game's own: a miss under the storm, and one where a pass would earn crew help. Every
+# forecast meets every ferry result, and so does every landing. The starting skill takes
+# turns, unless all is set.
 STATES = """([version, all]) => {
   const game = FallowGame, skills = ['pilot', 'rigger', 'listener'], runs = new Map();
   skills.forEach((role, r) => skills.forEach((ferry, f) => { for (const passed of [true, false])
@@ -30,9 +35,14 @@ STATES = """([version, all]) => {
       if (!all && (r + f + order) % 3) continue;
       let run = game.create(role, version);
       for (let turn = 0; turn < 9; turn++) {
-        // Stops say the same for every skiff that met the same storm.
-        const storm = game.stormOver(run) || run.storm?.order;
-        if (turn > 1) runs.set(all ? [turn, role, ferry, passed, storm].join() : [turn, storm].join(), run);
+        // Stops say the same for every skiff that met the same storm. Once it has landed, they
+        // also count the ferry's help, and the last one says whose it is.
+        const over = game.stormOver(run), storm = over || run.storm?.order, helped = Boolean(over) && passed;
+        const stop = all ? [turn, role, ferry, passed, storm].join() : [turn, storm, helped, helped && turn === 8 && ferry].join();
+        if (turn > 1) runs.set(stop, run);
+        if (turn === 8) runs.set('focus' + stop, game.roll(run, over, () => 0));
+        if (game.helpStops?.includes(game.encounter(run).id))
+          for (const skill of skills) runs.set(['focus', turn, skill, all && role].join(), game.roll(run, skill, () => 0));
         if (turn === 8) break;
         run = game.roll(run, turn === 2 ? ferry : role, () => turn === 2 && !passed ? 0 : .95);
         if (run.phase === 'rescue') run = game.rescue(run, false);
@@ -56,7 +66,8 @@ FACTS = """run => {
         [0, 1].map(more => FlightRecord.percent(game.passChance(run.skills[skill] + more, target + extra))).join(' → '));
       return `Chance before Focus: clear ${clear}, stormed ${stormed}.`;
     }),
-    finals: game.specialties.map(({id, name}) => [name, game.preview(visit, id).target]) };
+    finals: game.specialties.map(({id, name}) => [name, game.preview(visit, id).target]),
+    reasons: game.specialties.map(({id}) => game.preview(visit, id).reason) };
 }"""
 
 # A player who knows the odds of dice and nothing about the code. Everything else is
@@ -137,16 +148,19 @@ def copy_folder(kind, folder):
     return (Path(folder) / "index.html").as_uri()
 
 
-# Show each run on the page and read it back.
+# Show each run on the page and read it back. Both Focus keys must stay in view.
 READ = """([show, facts, runs]) => runs.map(run => {
   eval(show)(run);
-  return [eval(facts)(run), document.querySelector('main').innerText, document.documentElement.scrollWidth <= innerWidth];
+  document.querySelector('#rescue-heading')?.closest('.result-panel').scrollIntoView({block: 'start'});
+  return [eval(facts)(run), document.querySelector('main').innerText, document.documentElement.scrollWidth <= innerWidth &&
+    [...document.querySelectorAll('[data-act^=rescue-]')].every(key => key.getBoundingClientRect().bottom <= innerHeight)];
 })"""
 
 
 def check_screens(rig, show, kind, part=slice(None), everything=False):
     """The page at phone width and the headset console say what the rules say, and all of it fits."""
     runs = rig.run(STATES, [VERSIONS[kind], everything])[part]
+    assert runs, "This part has no screens"
     rig.page.set_viewport_size({"width": 360, "height": 640})
     facts = []
     for run, (fact, text, fits) in zip(runs, rig.run(READ, [show, FACTS, runs])):
@@ -157,18 +171,22 @@ def check_screens(rig, show, kind, part=slice(None), everything=False):
     rig.enter("controller", after_reload=True)
     for run, fact in zip(runs, facts):
         rig.run(show, run)
-        rig.run("vrTest.step()")
-        rig.check_approaches(expected_height=1024 if run["phase"] == "upgrade" else 480)
+        check = rig.check_panel if run["phase"] == "rescue" else rig.check_approaches
+        check(expected_height=1024 if run["phase"] == "upgrade" else 480)
         labels = [item["label"] for item in rig.run("vrTest.labels")]
         assert "Next" not in labels, ("The console needs a second page", run["phase"], labels)
-        check_text(kind, run, fact, words(rig, left=0, right=1536) if run["phase"] == "encounter"
-                   else words(rig, left=0, right=750) + " " + words(rig, left=802, right=1536), headset=True)
+        edges = {"encounter": (0, 1536), "rescue": (0, 900, 1536), "upgrade": (0, 802, 1536)}[run["phase"]]
+        check_text(kind, run, fact, " ".join(words(rig, left=left, right=right) for left, right in zip(edges, edges[1:])), headset=True)
     return len(runs)
 
 
 def check_text(kind, run, fact, text, headset=False):
     where = (run["phase"], run["sector"], run["node"], text)
-    if run["phase"] == "upgrade" and fact["forecast"]:
+    helps = kind == "storm-crew" and (run["sector"], run["node"]) in HELP_STOPS
+    if run["phase"] == "rescue":
+        assert (CREW_HELP in text) == helps, where
+        assert ("The storm is over this relay." in text) == (not helps), where
+    elif run["phase"] == "upgrade" and fact["forecast"]:
         odds = ", ".join(f"{name} {chance}%" if chance else f"{name} clear" for name, chance in fact["forecast"])
         assert f"Forecast: {odds}." in text, where
         for name, chance in fact["forecast"]:
@@ -183,14 +201,17 @@ def check_text(kind, run, fact, text, headset=False):
     elif run["sector"] == 2 and run["node"] == 2:
         said = f"The storm is over the {fact['over']}'s relay." if kind == "storm-crew" and headset else "The storm is over this relay."
         assert text.count(said) == 1, where
+        if said.endswith("this relay."):
+            assert all(reason in text for reason in fact["reasons"]), (fact["reasons"], where)
+        else:
+            assert ("Crew help lowers " in text) == any("Crew help" in reason for reason in fact["reasons"]), where
         assert "Final targets" not in text, where
     else:
         if fact["over"]:
             assert f"settled over the {fact['over']}'s relay" in text, where
             assert "Final targets: " + ", ".join(f"{name} {target}" for name, target in fact["finals"]) in text, where
         assert ("Storm forecast: " in text) == bool(fact["forecast"]), where
-        helps = kind == "storm-crew" and (run["sector"], run["node"]) in ((0, 2), (1, 2), (2, 1))
-        assert ("A pass here takes 2 off the final target for the other two skills." in text) == helps, where
+        assert (CREW_HELP in text) == helps, where
 
 
 def fly_console(rig, role):
@@ -244,9 +265,7 @@ def check_storm(browser, kind):
         rig.click(rig.label("Log"))
         rig.click(rig.label("The Pressure Line"))
         assert "At the second crossing the storm settled over" in words(rig, left=0, right=750)
-        rig.click(rig.label("Guide"))
-        rig.button(next(item["id"] for item in rig.view()["actions"] if item["label"] == "Watch the storm"))
-        assert "how likely the storm is" in words(rig, left=0, right=750)
+        assert "how likely the storm is" in read_guide(rig, "Train and watch the storm")
         finish(rig)
     print(f"PASS the {kind} playtest copy: 12 flights read from the page, 1 from the headset")
 
@@ -255,21 +274,28 @@ CHECKS = {kind: partial(check_storm, kind=kind) for kind in VERSIONS} | {
     f"{kind}-screens": partial(check_storm_screens, kind=kind) for kind in VERSIONS}
 
 
+def share(text):
+    """2/4 is every fourth screen, starting with the second."""
+    part, parts = map(int, text.split("/"))
+    if not 1 <= part <= parts:
+        raise ValueError(text)
+    return slice(part - 1, None, parts)
+
+
 def main():
     from playwright.sync_api import sync_playwright
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("kind", choices=VERSIONS)
     parser.add_argument("--flights", type=int, default=45, help="Flights for each starting skill (default %(default)s)")
     parser.add_argument("--start", choices=("pilot", "rigger", "listener"), help="Fly from this starting skill only")
-    parser.add_argument("--screens", metavar="PART/PARTS", help="Check every screen instead, or this share of them")
+    parser.add_argument("--screens", type=share, metavar="PART/PARTS", help="Check every screen instead, or this share of them")
     parser.add_argument("--browser", help="Chromium executable")
     args = parser.parse_args()
     with sync_playwright() as play, tempfile.TemporaryDirectory() as folder:
         browser = play.chromium.launch(executable_path=args.browser, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
         if args.screens:
-            part, parts = map(int, args.screens.split("/"))
             rig, show = open_copy(browser, args.kind, copy_folder(args.kind, folder))
-            print(check_screens(rig, show, args.kind, slice(part - 1, None, parts), everything=True), "screens fit on both displays")
+            print(check_screens(rig, show, args.kind, args.screens, everything=True), "screens fit on both displays")
             finish(rig)
             return
         for seed, role in enumerate(("pilot", "rigger", "listener")):

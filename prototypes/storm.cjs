@@ -108,6 +108,15 @@ ${crew ? `  const helpStops = ["lock", "front", "ledger"];
       ['    if (run.version === 1 || stops[turn].encounter.id !== "lock") return "";\n', '    if (stops[turn].encounter.id !== "lock") return "";\n    run = { ...run, storm: null };\n'],
       ...(crew ? [
         ["      const visit = { ...run, sector: station, node };\n", '      if (encounter.id === "broadcast") return;\n      const visit = { ...run, sector: station, node };\n'],
+        ["  function pending(run) {", `  // Every display of the Focus decision and the log show refill.
+  function pending(run) {
+    const check = missed(run);
+    return { ...check, refill: [check.refill, helpAhead(run)].filter(Boolean).join(" ") };
+  }
+  function helpAhead(run) {
+    return game.helpStops.includes(game.encounter(run).id) ? "A pass here takes ${crew} off the final target for the other two skills." : "";
+  }
+  function missed(run) {`],
         ["  function decision(run, entry) {", `  function helped(run, turn) {
     if (!game.helpStops.includes(stops[turn].encounter.id) || !run.log[turn].success) return "";
     const others = game.specialties.filter(role => role.id !== run.log[turn].choiceId).map(role => role.name);
@@ -136,7 +145,7 @@ ${crew ? `  const helpStops = ["lock", "front", "ledger"];
     const targets = game.specialties.map(role =>
       \`\${role.name} \${game.preview({ ...run, sector: station, node: last }, role.id).target}\`).join(", ");
     return [stormText(run), run.storm?.roll && \`Final targets: \${targets}.\`,
-      ${crew ? `game.helpStops.includes(id) && "A pass here takes ${crew} off the final target for the other two skills."` : `""`}].filter(Boolean).join(" ");
+      ${crew ? "helpAhead(run)" : `""`}].filter(Boolean).join(" ");
   }
 
 ${crew ? `  // The low headset panel holds three lines, so its final check puts the reasons in one.
@@ -150,10 +159,16 @@ ${crew ? `  // The low headset panel holds three lines, so its final check puts 
       ["facts: [decision(run, entry), carried(run, turn)]", `facts: [decision(run, entry), carried(run, turn),${crew ? " helped(run, turn)," : ""} stormAt(run, turn)]`],
       ...(crew ? [["At the ferry, each approach can earn help with docking at the station and with one way to send the final warning. The approach cards show what you can bring along. The flight log records what you earned.",
         `At the ferry, each approach can earn help with docking at the station. A pass at the ferry, The Pressure Line or The Paper Forecast also takes ${crew} off the final target for the other two skills. The flight log records what you earned.`]] : []),
-      ['The flight log records what you earned." }', `The flight log records what you earned." },
-      { icon: "pulse", title: "Watch the storm",
-        body: "The final check tests one skill, and you choose which. At the first crossing you see how likely the storm is to settle over each skill's relay. At the second you see where it settled. It adds ${rise} to that skill's final target." }`],
+      // The headset's guide has no room for another subject.
+      ["Train at each crossing", "Train and watch the storm"],
+      ["never hold more than two.", `never hold more than two. The final check tests one skill, and you choose which. At the first crossing you see how likely the storm is to settle over each skill's relay. At the second you see where it settled. It adds ${rise} to that skill's final target.`],
       ["const record = {", `const record = { stormText, forecastText, outlook,${crew ? " finalText," : ""}`]
+    ],
+    // Two tabs that enter a crossing at the same moment each draw a storm.
+    "save-slots.js": [
+      ["    if (trainedApart) return shared > 0;\n", `    const stormsApart = ["order", "roll"].some(key => a.storm?.[key] && b.storm?.[key] && a.storm[key] !== b.storm[key]);
+    if (trainedApart || stormsApart) return shared > 0;
+`]
     ],
     "app.js": [
       ["    const body = `Ahead lies ${sectors[sector].name}. Add a permanent die to one skill${refill}. ${timing}`;",

@@ -76,6 +76,17 @@ def open_copy(browser, name, address):
     return rig, SHOW_RUN.replace("fallow-signal.campaign.v2", slot)
 
 
+def read_guide(rig, title):
+    """Open one subject of the guide in the headset. The guide and the subject each fit on one page."""
+    rig.click(rig.label("Guide"))
+    for key in (rig.label(title), None):
+        info = rig.check_panel(expected_height=1024)
+        assert "Next" not in {item["label"] for item in info["labels"]}, "The guide needs a second page"
+        if key:
+            rig.click(key)
+    return words(rig, left=0, right=750)
+
+
 def check_copy(browser, benefit, address):
     rig, show = open_copy(browser, f"forecast-{benefit}", address)
     runs = rig.run(STATIONS, benefit)
@@ -111,9 +122,7 @@ def check_copy(browser, benefit, address):
             text = words(rig, left=802, right=1536)
             for action in rig.view()["actions"]:
                 assert all(word in text for word in action["detail"].split()), (action, text)
-    rig.click(rig.label("Guide"))
-    rig.click(rig.label("Time the final warning"))
-    assert f"drops by {benefit} for the other" in words(rig, left=0, right=750)
+    assert f"drops by {benefit} for the other" in read_guide(rig, "Train at each crossing")
     finish(rig)
 
 
